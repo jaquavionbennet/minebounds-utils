@@ -6,7 +6,7 @@ body:
     id: feature
     attributes:
       label: Feature
-      options: [Auto-upgrade, Map finder, Backpack overlay, Mine integrity, NPC trails, Build stats, Hide players, Auto-rejoin, Something else]
+      options: [Something else, Auto-upgrade, Map finder, Backpack overlay, Mine integrity, NPC trails, Build stats, Hide players, Auto-rejoin]
     validations:
       required: true
   - type: textarea
