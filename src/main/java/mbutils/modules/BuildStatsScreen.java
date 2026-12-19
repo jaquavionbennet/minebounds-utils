@@ -1,8 +1,10 @@
 package mbutils.modules;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import mbutils.modules.BuildStats.Run;
 import mbutils.modules.BuildStats.Shared;
@@ -12,10 +14,11 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** The player's own rates, the best builds, what each enchant adds and where it all comes from, for XP, shards or gems. */
+/** The player's own rates, who has the best build, what each enchant adds and where it all comes from, for XP, shards or gems. */
 final class BuildStatsScreen extends Screen {
     private static final String[] NAMES = {"XP", "Shards", "Gems"};
     private static final int LINE = 11, TOP = 62;
+    private static final int[] MEDALS = {0xFFFFD700, 0xFFC0C0C0, 0xFFCD7F32};
     private static int unit;
     private static boolean myLevel;
 
@@ -31,19 +34,26 @@ final class BuildStatsScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal(NAMES[i]), b -> {
                 unit = chosen;
                 rebuildWidgets();
-            }).bounds(x + i * 54, 20, 52, 20).build()).active = unit != i;
+            }).bounds(x + i * 46, 20, 44, 20).build()).active = unit != i;
         }
-        addRenderableWidget(Button.builder(Component.literal(myLevel ? "Enchants: my level" : "Enchants: any level"), b -> {
+        addRenderableWidget(Button.builder(Component.literal(myLevel ? "My level" : "All levels"), b -> {
             myLevel = !myLevel;
             rebuildWidgets();
-        }).bounds(x + 166, 20, 112, 20).tooltip(Component.literal("Show every build, or only those with enchants about as high as yours.")).build());
+        }).bounds(x + 142, 20, 64, 20).tooltip(Tooltip.create(Component.literal("Rank everyone, or only those with enchants about as high as yours."))).build());
         Button share = Button.builder(Component.literal("Share mine: " + (BuildStats.settings.share ? "ON" : "OFF")), b -> {
             BuildStats.share(!BuildStats.settings.share);
             rebuildWidgets();
-        }).bounds(x + 282, 20, 98, 20).build();
-        share.setTooltip(Tooltip.create(Component.literal("Sends your pickaxe, enchants, boosters, prestige, mine and what you gain while mining, under a random number. Never your name. Turning it off deletes what you sent.")));
+        }).bounds(x + 208, 20, 88, 20).build();
+        share.setTooltip(Tooltip.create(Component.literal("Puts your best results on the leaderboard. Sends your pickaxe, enchants, boosters, prestige, mine and what you gain while mining, under a random number. Turning it off deletes what you sent.")));
         share.active = !BuildStats.SERVER.isEmpty();
         addRenderableWidget(share);
+        Button name = Button.builder(Component.literal("Name: " + (BuildStats.settings.showName ? "shown" : "hidden")), b -> {
+            BuildStats.showName(!BuildStats.settings.showName);
+            rebuildWidgets();
+        }).bounds(x + 298, 20, 82, 20).build();
+        name.setTooltip(Tooltip.create(Component.literal("Show your Minecraft name on the leaderboard, for everyone with the mod to see. While hidden, you're listed as \"Miner " + BuildStats.tag().substring(0, 4) + "\". Changes show within 10 minutes.")));
+        name.active = BuildStats.settings.share && !BuildStats.SERVER.isEmpty();
+        addRenderableWidget(name);
     }
 
     @Override
@@ -60,24 +70,34 @@ final class BuildStatsScreen extends Screen {
             String why = !BuildStats.status.isEmpty() ? BuildStats.status : all == null ? "Loading..." : "Nobody has shared results yet.";
             g.text(font, why, left, TOP, 0xFFAAAAAA, true);
         } else {
-            builds(g, all, me, left, right - 10, bottom);
+            board(g, all, me, left, right - 10, bottom);
             parts(g, all, right, bottom - 6 * LINE);
             sources(g, all.sources, "Where " + NAMES[unit] + " come" + (unit == 0 ? "s" : "") + " from", right, bottom - 6 * LINE + 4);
-            fit(g, all.players + " players, " + minutes(all.minutes) + " of mining. % is against others at the same mine and enchant level.", left, height - 12, 380);
+            fit(g, all.players + " players, " + minutes(all.minutes) + " of mining. Results count after 5 minutes at one mine. % is against others at the same mine and enchant level.", left, height - 12, 380);
         }
     }
 
-    private void builds(GuiGraphicsExtractor g, Shared all, Run me, int x, int end, int bottom) {
-        List<Shared.Entry> best = all.builds.stream().filter(b -> !myLevel || me.build == null || b.lvl == me.build.bracket()).sorted(Comparator.comparingDouble(b -> -b.index[unit])).toList();
-        g.text(font, "Best builds", x, TOP, 0xFFFFFFFF, true);
-        if (best.isEmpty()) g.text(font, "Needs 2 players with the same build.", x, TOP + LINE, 0xFFAAAAAA, true);
-        int y = TOP + LINE + 2;
-        for (Shared.Entry b : best) {
-            if (y + 2 * LINE > bottom) return;
-            boolean mine = me.build != null && b.parts.equals(me.build.parts());
-            g.text(font, percent(b.index[unit]), x, y, color(b.index[unit]), true);
-            g.text(font, amount(b.rate[unit]) + " a minute, level " + b.lvl + "+, " + b.players + " players" + (mine ? " (yours)" : ""), x + 36, y, 0xFFFFFFFF, true);
-            fit(g, String.join(", ", b.parts).replace(" Pickaxe", "").replace("Booster: ", ""), x + 36, y + LINE - 1, end - x - 36);
+    /** Everyone's best result, best first. */
+    private static List<Shared.Entry> ranking(Shared all, int bracket) {
+        Set<String> seen = new HashSet<>();
+        return all.board.stream().filter(b -> bracket < 0 || b.lvl == bracket).sorted(Comparator.comparingDouble(b -> -b.rate[unit])).filter(b -> b.rate[unit] > 0 && seen.add(b.tag)).toList();
+    }
+
+    private void board(GuiGraphicsExtractor g, Shared all, Run me, int x, int end, int bottom) {
+        List<Shared.Entry> best = ranking(all, myLevel && me.build != null ? me.build.bracket() : -1);
+        g.text(font, "Most " + NAMES[unit] + " a minute", x, TOP, 0xFFFFFFFF, true);
+        if (best.isEmpty()) g.text(font, "No results here yet.", x, TOP + LINE, 0xFFAAAAAA, true);
+        String tag = BuildStats.tag();
+        int y = TOP + LINE + 2, fit = Math.max(1, (bottom - y) / (2 * LINE + 2)), mine = -1;
+        for (int i = 0; i < best.size(); i++) if (best.get(i).tag.equals(tag)) mine = i;
+        for (int i = 0; i < Math.min(fit, best.size()); i++) {
+            int place = i == fit - 1 && mine >= fit ? mine : i; // The player always sees their own place.
+            Shared.Entry b = best.get(place);
+            g.text(font, "#" + (place + 1), x, y, place < 3 ? MEDALS[place] : 0xFFFFFFFF, true);
+            String rate = amount(b.rate[unit]);
+            g.text(font, font.plainSubstrByWidth(b.name == null ? "Miner " + b.tag.substring(0, 4) : b.name, end - x - 30 - font.width(rate)), x + 24, y, place == mine ? 0xFFFFD36B : 0xFFFFFFFF, true);
+            g.text(font, rate, end - font.width(rate), y, 0xFF9BF5A6, true);
+            fit(g, "Mine " + b.mine + ", level " + b.lvl + "+: " + String.join(", ", b.parts).replace(" Pickaxe", "").replace("Booster: ", ""), x + 24, y + LINE - 1, end - x - 24);
             y += 2 * LINE + 2;
         }
     }

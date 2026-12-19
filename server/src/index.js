@@ -1,8 +1,9 @@
+import { provenName } from "./mojang.js";
 import { merge, parse } from "./report.js";
 import { summarize } from "./summary.js";
 
 const DAY = 86_400_000, KEEP = 21 * DAY;
-const EMPTY = JSON.stringify({ v: 1, at: 0, players: 0, minutes: 0, builds: [], parts: [], sources: {} });
+const EMPTY = JSON.stringify({ v: 1, at: 0, players: 0, minutes: 0, board: [], parts: [], sources: {} });
 const reply = (body, status = 200) => new Response(body, { status, headers: { "content-type": "application/json", "cache-control": "max-age=120" } });
 const refuse = (status, why) => reply(JSON.stringify({ error: why }), status);
 
@@ -12,7 +13,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/v1/stats") return reply(await latest(env.DB));
-    if (path !== "/v1/report" || !["POST", "DELETE"].includes(request.method)) return refuse(404, "not found");
+    if (!["/v1/report", "/v1/name"].includes(path) || !["POST", "DELETE"].includes(request.method)) return refuse(404, "not found");
 
     // The address is only used to count requests in the last minute. It isn't stored.
     const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" });
@@ -23,9 +24,16 @@ export default {
     let body;
     try { body = JSON.parse(text); } catch { return refuse(400, "not JSON"); }
 
-    if (request.method === "DELETE") {
+    if (request.method === "DELETE" || path === "/v1/name") {
       if (!/^[0-9a-f]{32}$/.test(body?.id)) return refuse(400, "no id");
-      await env.DB.prepare("DELETE FROM runs WHERE player = ?").bind(body.id).run();
+      if (request.method === "POST") {
+        const name = await provenName(body, env.KEYS);
+        if (!name) return refuse(400, "not proven");
+        await env.DB.prepare("INSERT INTO names VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, updated = excluded.updated").bind(body.id, name, Date.now()).run();
+        return reply("{}");
+      }
+      await env.DB.prepare("DELETE FROM names WHERE player = ?").bind(body.id).run();
+      if (path === "/v1/report") await env.DB.prepare("DELETE FROM runs WHERE player = ?").bind(body.id).run();
       return reply("{}");
     }
 
@@ -46,7 +54,10 @@ export default {
     // it runs once an hour; keep totals per build instead if that gets too slow.
     const rows = (await env.DB.prepare("SELECT rows FROM summary WHERE id = 1").first("rows")) ?? 0;
     if (rows > 5_000 && minute >= 10) return;
-    if (minute < 10 && new Date(now).getUTCHours() === 0) await env.DB.prepare("DELETE FROM runs WHERE updated < ?").bind(now - KEEP).run();
+    if (minute < 10 && new Date(now).getUTCHours() === 0) {
+      await env.DB.prepare("DELETE FROM runs WHERE updated < ?").bind(now - KEEP).run();
+      await env.DB.prepare("DELETE FROM names WHERE updated < ? AND player NOT IN (SELECT player FROM runs)").bind(now - KEEP).run();
+    }
     const all = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
     const s = await summarize(all, now, now - KEEP);
     await env.DB.prepare("INSERT INTO summary VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, rows = excluded.rows, json = excluded.json").bind(now, s.rows, s.json).run();

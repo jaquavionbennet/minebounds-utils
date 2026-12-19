@@ -6,3 +6,5 @@ CREATE TABLE IF NOT EXISTS runs (
   PRIMARY KEY (player, build, lvl, mine, prestige)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS summary (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, rows INTEGER NOT NULL, json TEXT NOT NULL);
+-- Only players who chose to show their name.
+CREATE TABLE IF NOT EXISTS names (player TEXT PRIMARY KEY, name TEXT NOT NULL, updated INTEGER NOT NULL) WITHOUT ROWID;

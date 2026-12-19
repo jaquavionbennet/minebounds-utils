@@ -8,12 +8,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -31,7 +35,9 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Signer;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.player.ProfileKeyPair;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLPaths;
@@ -56,9 +62,9 @@ public final class BuildStats extends Module {
             SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$"), TIMES = Pattern.compile("([\\d.]+)x");
     private static final String SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ";
 
-    /** Chosen by the player, and kept. The id is random and says nothing about them. */
+    /** Chosen by the player, and kept. The id is random and secret: it's what deletes their results. */
     static final class Settings {
-        boolean share, told;
+        boolean share, told, showName;
         String id = newId();
     }
 
@@ -101,7 +107,7 @@ public final class BuildStats extends Module {
     static final class Shared {
         static final class Entry {
             List<String> parts;
-            String name;
+            String name, tag, mine;
             int lvl, players;
             double minutes;
             double[] rate, index;
@@ -110,7 +116,7 @@ public final class BuildStats extends Module {
         long at;
         int players;
         double minutes;
-        List<Entry> builds = List.of(), parts = List.of();
+        List<Entry> board = List.of(), parts = List.of();
         Map<String, Double> sources = Map.of();
     }
 
@@ -143,7 +149,7 @@ public final class BuildStats extends Module {
     private double unexplained;
 
     public BuildStats() {
-        super("Build stats", "The best builds by XP, shards and gems, from everyone who shares their results. Sharing is off until you turn it on.", false);
+        super("Build stats", "A leaderboard of the best builds by XP, shards and gems, from everyone who shares their results. Sharing is off until you turn it on.", false);
         key = InputConstants.getKey("key.keyboard.k");
         try {
             if (Files.exists(FILE)) settings = new Gson().fromJson(Files.readString(FILE), Settings.class);
@@ -170,7 +176,7 @@ public final class BuildStats extends Module {
         if (!settings.told && !SERVER.isEmpty() && tick > 200) {
             settings.told = true;
             save();
-            Modules.say("Press " + key.getDisplayName().getString() + " to see the best builds, and to choose whether to share your results.");
+            Modules.say("Press " + key.getDisplayName().getString() + " to see the leaderboard of builds, and to choose whether to share your results.");
         }
         countBreak();
         readGains(tick - lastBreak < ACTIVE_TICKS);
@@ -425,6 +431,7 @@ public final class BuildStats extends Module {
     static void share(boolean on) {
         settings.share = on;
         if (!on) {
+            settings.showName = false;
             if (Modules.get("Build stats") instanceof BuildStats s) s.queue.clear();
             JsonObject who = new JsonObject();
             who.addProperty("id", settings.id);
@@ -439,6 +446,52 @@ public final class BuildStats extends Module {
             }, mc);
         }
         save();
+    }
+
+    /** The name is only sent here, with proof that it's the player's. */
+    static void showName(boolean on) {
+        settings.showName = on;
+        save();
+        String id = settings.id;
+        CompletableFuture<String> body;
+        if (on) body = mc.getProfileKeyPairManager().prepareKeyPair().thenApplyAsync(keys -> proof(id, keys.orElseThrow()));
+        else {
+            JsonObject who = new JsonObject();
+            who.addProperty("id", id);
+            body = CompletableFuture.completedFuture(who.toString());
+        }
+        body.thenCompose(b -> request("/v1/name", on ? "POST" : "DELETE", b)).whenCompleteAsync((answer, error) -> {
+            if (error == null) return;
+            MbUtils.LOG.warn("Build stats: could not change the name: {}", error.toString());
+            settings.showName = !on;
+            save();
+            Modules.say(on ? "Your name couldn't be added to the leaderboard. Try again later." : "Your name couldn't be taken off the leaderboard. Try again later.");
+        }, mc);
+    }
+
+    /** Two things Mojang signed, the profile and the key used for chat, and a signature only this account's game can make. The private key stays here. */
+    private static String proof(String id, ProfileKeyPair keys) {
+        var profile = mc.services().sessionService().fetchProfile(mc.getUser().getProfileId(), true).profile().properties().get("textures").iterator().next();
+        var key = keys.publicKey().data();
+        var base64 = Base64.getEncoder();
+        JsonObject o = new JsonObject();
+        o.addProperty("id", id);
+        o.addProperty("profile", profile.value());
+        o.addProperty("profileSig", profile.signature());
+        o.addProperty("key", base64.encodeToString(key.key().getEncoded()));
+        o.addProperty("expires", key.expiresAt().toEpochMilli());
+        o.addProperty("keySig", base64.encodeToString(key.keySignature()));
+        o.addProperty("sig", base64.encodeToString(Signer.from(keys.privateKey(), "SHA256withRSA").sign(("mbutils" + id).getBytes(StandardCharsets.UTF_8))));
+        return new Gson().toJson(o);
+    }
+
+    /** What the leaderboard calls the player: part of a hash of the id. */
+    static String tag() {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(("tag" + settings.id).getBytes(StandardCharsets.UTF_8))).substring(0, 8);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static final class Refused extends IOException {

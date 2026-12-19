@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -43,9 +44,8 @@ test("builds are compared with others at the same mine and level", async () => {
   }
   await send(env, report(99, { Arc: 10 }, { xp: 1e12, mine: "Z" })); // Made up. The middle player decides.
   const s = await summary(env);
-  const build = (name) => s.builds.find((b) => b.parts.includes(name));
-  assert.equal(build("Blast").players, 6);
-  assert.ok(build("Blast").rate[0] < build("Arc").rate[0]);
+  assert.equal(s.board[0].parts[1], "Blast"); // The best at the rich mine, and the made-up one is left out.
+  assert.equal(Math.max(...s.board.map((b) => b.rate[0])), 240);
   assert.equal(s.parts.find((p) => p.name === "Scrap Pickaxe").players, 13);
   assert.equal(s.sources["xp:Scholar"], 1300);
 
@@ -53,13 +53,56 @@ test("builds are compared with others at the same mine and level", async () => {
   assert.ok(index("Blast") > index("Arc") && index("Arc") > 0.3, JSON.stringify(s.parts));
 });
 
-test("one player alone is not shown, and can delete everything", async () => {
+test("one player alone is on the board, and can delete everything", async () => {
   const env = environment();
   await send(env, report(1, { Arc: 5 }));
   let s = await summary(env);
-  assert.deepEqual([s.players, s.builds, s.parts, s.sources], [1, [], [], {}]);
+  assert.deepEqual([s.players, s.board.length, s.parts, s.sources], [1, 1, [], {}]);
+  assert.ok(!JSON.stringify(s).includes(id(1)));
   assert.equal((await send(env, { id: id(1) }, "DELETE")).status, 200);
   assert.equal((await summary(env)).players, 0);
+});
+
+test("the board has each player's best result per level, for each kind of gain", async () => {
+  const env = environment();
+  for (let n = 0; n < 30; n++) await send(env, report(n, { Arc: 10 }, { xp: 1000 + n, shards: 1000 - n, gems: 0 }));
+  await send(env, report(29, { Blast: 10 }, { xp: 5000, shards: 1 })); // A better build of the same player.
+  await send(env, report(28, { Blast: 10 }, { xp: 9000, secs: 100 })); // Too short.
+  const { board } = await summary(env), top = (u) => [...board].sort((a, b) => b.rate[u] - a.rate[u]);
+  assert.deepEqual([top(0)[0].rate[0], top(0)[0].parts[1], top(0)[1].rate[0]], [1000, "Blast", 205.6]);
+  assert.equal(top(1)[0].rate[1], 200);
+  assert.equal(top(1)[0].mine, "G");
+});
+
+test("names are only shown once proven, and can be taken back", async () => {
+  const pair = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const mojang = pair(), steve = pair(), alex = pair();
+  const der = (k) => k.publicKey.export({ type: "spki", format: "der" }), by = (k, hash, data) => sign(hash, Buffer.from(data), k.privateKey).toString("base64");
+  const expires = Date.now() + 1e6;
+  const proof = (n, uuid, name, key, signer = key) => {
+    const profile = Buffer.from(JSON.stringify({ profileId: uuid, profileName: name })).toString("base64"), head = Buffer.alloc(24);
+    head.write(uuid, "hex");
+    head.writeBigInt64BE(BigInt(expires), 16);
+    return { id: id(n), profile, profileSig: by(mojang, "sha1", profile), key: der(key).toString("base64"), expires, keySig: by(mojang, "sha1", Buffer.concat([head, der(key)])), sig: by(signer, "sha256", "mbutils" + id(n)) };
+  };
+  const env = environment(), k = der(mojang).toString("base64");
+  env.KEYS = { profiles: [k], players: [k] };
+  const name = async (body, method = "POST") => (await worker.fetch(new Request("https://x/v1/name", { method, body: JSON.stringify(body) }), env)).status;
+  const shown = async () => (await summary(env)).board[0].name;
+  await send(env, report(1, { Arc: 5 }));
+
+  const uuid = "a".repeat(32), ok = proof(1, uuid, "Steve", steve), other = proof(1, "b".repeat(32), "Alex", alex);
+  const forged = [{ id: id(1) }, { ...ok, id: id(2) }, { ...ok, profile: other.profile }, { ...ok, profile: other.profile, profileSig: other.profileSig }, { ...ok, expires: expires + 1 },
+    { ...ok, keySig: ok.profileSig }, proof(1, uuid, "Steve", steve, alex), { ...ok, key: other.key, sig: other.sig }];
+  for (const [i, f] of forged.entries()) assert.equal(await name(f), 400, "forgery " + i);
+  assert.equal(await shown(), undefined);
+  assert.equal(await name(ok), 200);
+  assert.equal(await shown(), "Steve");
+  assert.equal(await name({ id: id(1) }, "DELETE"), 200);
+  assert.equal(await shown(), undefined);
+  await name(ok);
+  await send(env, { id: id(1) }, "DELETE");
+  assert.equal(env.db.prepare("SELECT COUNT(*) n FROM names").get().n, 0);
 });
 
 test("what the mod sends is accepted", async () => {
