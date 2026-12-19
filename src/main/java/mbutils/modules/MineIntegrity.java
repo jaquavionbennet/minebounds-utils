@@ -96,6 +96,14 @@ public final class MineIntegrity extends Module {
         });
     }
 
+    /** The letter of the mine the player is in, or else of the nearest one on the map, or null. */
+    Character letterHere() {
+        Vec3 me = mc.player.position();
+        return mines.stream().filter(m -> m.contains(me)).map(this::title).filter(t -> t.matches("Mine [A-Z].*")).map(t -> t.charAt(5)).findFirst()
+                .orElseGet(() -> MapFinder.places.stream().filter(MapFinder.Place::mine).filter(p -> MapFinder.distance(p, me) < 75)
+                        .min(Comparator.comparingInt(p -> MapFinder.distance(p, me))).map(p -> p.title().charAt(5)).orElse(null));
+    }
+
     /** Like "Mine G 2": the letter from the locator bar, or else from /worldmap, and the number on the pit's label. */
     private String title(Mine m) {
         Letter letter = letters.get(m.corner());

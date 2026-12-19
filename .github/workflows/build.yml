@@ -18,6 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cd server && node --test
       - run: chmod +x gradlew && ./gradlew build
       - name: The released jar must not contain the development link
         run: |

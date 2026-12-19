@@ -11,6 +11,8 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | Auto-upgrade | U | Keeps buying your lowest pickaxe enchant until you're out of shards or maxed. The numbered buttons in the enchant menu switch slots on and off. **It spends your shards.** |
 | Backpack overlay | | What's in your backpack, beside the hotbar. The barrier is the space left. |
 | Mine integrity | | How much is left of the mines around you, checked once a minute. |
+| NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
+| Build stats | K | Your XP, shards and gems per minute of mining, and the best builds from everyone who shares theirs. |
 | Auto-rejoin | | A button in the server list that retries the selected server every 10 seconds. |
 
 Right Shift opens the list of modules, where you can turn each one on or off and change its key.
@@ -28,9 +30,23 @@ Modules that act by themselves stop after a minute without keyboard or mouse inp
 
 The server decides what it allows. Read its rules, and use this at your own risk.
 
+## Build stats and fairness
+
+- Only time spent mining counts: a pause of more than 5 seconds doesn't.
+- Percentages compare a build with others at the same mine and the same enchant level, so a low-level player isn't compared with a maxed one.
+- The middle player's result counts, not the average, and a build is shown once 2 players have it. That limits made-up results, but can't rule them out: anyone can change an open-source mod.
+- Pets, boosters and turbo aren't recorded yet, so results with them look better than the enchants alone.
+
 ## Privacy
 
-The mod sends nothing anywhere except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
+Sharing your build stats is **off until you turn it on** (K, then "Share mine"). If you do, the mod sends this every 5 minutes of mining, under a random number:
+
+- your pickaxe's name, its enchants and their levels, your prestige and the mine's letter;
+- how long you mined, how many blocks you broke, and the XP, shards and gems you got, by source.
+
+It never sends your name, chat, position or anything else. Turning it off deletes what you sent, and anything not updated for 3 weeks is deleted too. The server uses your IP address to limit how often it can be used, and doesn't store it. Opening the Build stats screen downloads the shared results, also if you don't share yours.
+
+Apart from that, the mod sends nothing except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
 
 ## Building and contributing
 
@@ -38,6 +54,8 @@ You need JDK 25. `./gradlew build` puts two jars in `build/libs`:
 
 - `mbutils-<version>.jar` is the mod.
 - `mbutils-<version>-dev.jar` also has the development link, which lets `tools/live.py` reload modules and run code in a running game. It only listens on your own computer, needs a random token, and stays off until `"liveLink": true` is in `config/mbutils.json`. Don't hand this jar to players.
+
+`server/` is the shared statistics server, a Cloudflare Worker with a D1 database, made to fit the free plan. `npm install`, then `npm test` there; `npx wrangler dev --local --port 8799` runs it on your computer, which is where the test game looks for it.
 
 A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now).
 

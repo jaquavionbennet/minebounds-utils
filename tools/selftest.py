@@ -1,5 +1,6 @@
 """End-to-end check against the dev client. Start it first: ./gradlew runClient"""
-import json, subprocess, sys, time, urllib.error, urllib.request
+import json, subprocess, sys, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,4 +193,56 @@ def mines():
 
 
 mines()
+
+
+def npcs():
+    probe("tools/selftest/FakeNpcs.java")
+    want = "known [Alice - Pet Trainer, Bob - Tailor, Carl - Ghost] tags [Alice - Pet Trainer, Bob - Tailor] trails 2 ok true past the wall true steps true"
+    until_done = time.time() + 12
+    while (r := probe("tools/selftest/FakeNpcsResult.java")) != want and time.time() < until_done:
+        time.sleep(0.5)
+    assert r == want, r
+    print("ok: trails lead to every NPC that can be reached on foot, around walls and up steps")
+
+
+npcs()
+
+
+def stats():
+    got = []
+
+    class Server(BaseHTTPRequestHandler):
+        def answer(self):
+            got.append((self.command, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"v":1,"at":1,"players":7,"minutes":10,"builds":[],"parts":[],"sources":{}}')
+        do_POST = do_DELETE = answer
+        log_message = lambda *a: None
+
+    server = HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (ROOT / "run/stats-port.txt").write_text(str(server.server_port))
+    (ROOT / "run/config/mbutils-stats.json").unlink(missing_ok=True)
+    x, _, z = (int(n) for n in state()["position"].split(", "))
+    (ROOT / "run/config/mbutils-places.json").write_text(json.dumps([{"icon": "\ua8f6", "x": x, "z": z}]), encoding="utf-8")
+    probe("tools/selftest/StatsServer.java")
+    live("reload")
+    probe("tools/selftest/FakeMining.java")
+    until_done = time.time() + 20
+    while not got and time.time() < until_done:
+        time.sleep(0.25)
+    time.sleep(0.5)
+    r = probe("tools/selftest/StatsResult.java")
+    assert r == "mined 2.5 players 7 status ''", r
+    time.sleep(0.5)
+    (_, sent), (method, deleted) = got
+    me = sent.pop("id")
+    # The same report the server's tests use. Gains before mining don't count, named ones are part of the plain ones, and stored XP comes later.
+    assert sent == json.loads((ROOT / "tools/selftest/data/report.json").read_text()), sent
+    assert method == "DELETE" and deleted == {"id": me} and len(me) == 32, deleted
+    print("ok: gains are counted by source only while mining, sent under a random id, and deleted on request")
+
+
+stats()
 print("ALL OK")

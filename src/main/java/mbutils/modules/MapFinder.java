@@ -125,7 +125,7 @@ public final class MapFinder extends Module {
         if (++ticks % 5 == 0) record(mc.getCameraEntity().position());
     }
 
-    private static boolean mapOpen() {
+    static boolean mapOpen() {
         return mc.getCameraEntity() != mc.player && mc.player.getActivePostEffects().stream().anyMatch(p -> p.getPath().startsWith("worldmap"));
     }
 

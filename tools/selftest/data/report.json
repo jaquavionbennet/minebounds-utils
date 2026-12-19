@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "pick": "Scrap Pickaxe",
+ "enchants": {
+  "Arc": 14,
+  "Magnetic": 10
+ },
+ "mine": "G",
+ "prestige": 1,
+ "secs": 300.0,
+ "blocks": 6,
+ "xp": 65.0,
+ "shards": 316.0,
+ "gems": 6334.0,
+ "src": {
+  "xp:Mining": 62.0,
+  "shards:Mining": 316.0,
+  "gems:Refine": 24.0,
+  "gems:Selling": 6310.0,
+  "xp:Specimen Case": 3.0
+ }
+}

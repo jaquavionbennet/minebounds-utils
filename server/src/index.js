@@ -1,0 +1,54 @@
+import { merge, parse } from "./report.js";
+import { summarize } from "./summary.js";
+
+const DAY = 86_400_000, KEEP = 21 * DAY;
+const EMPTY = JSON.stringify({ v: 1, at: 0, players: 0, minutes: 0, builds: [], parts: [], sources: {} });
+const reply = (body, status = 200) => new Response(body, { status, headers: { "content-type": "application/json", "cache-control": "max-age=120" } });
+const refuse = (status, why) => reply(JSON.stringify({ error: why }), status);
+
+const latest = async (db) => (await db.prepare("SELECT json FROM summary WHERE id = 1").first("json")) ?? EMPTY;
+
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/v1/stats") return reply(await latest(env.DB));
+    if (path !== "/v1/report" || !["POST", "DELETE"].includes(request.method)) return refuse(404, "not found");
+
+    // The address is only used to count requests in the last minute. It isn't stored.
+    const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" });
+    if (!success) return refuse(429, "too many reports");
+    if (Number(request.headers.get("content-length") ?? 0) > 8192) return refuse(413, "too long");
+    const text = await request.text();
+    if (text.length > 8192) return refuse(413, "too long");
+    let body;
+    try { body = JSON.parse(text); } catch { return refuse(400, "not JSON"); }
+
+    if (request.method === "DELETE") {
+      if (!/^[0-9a-f]{32}$/.test(body?.id)) return refuse(400, "no id");
+      await env.DB.prepare("DELETE FROM runs WHERE player = ?").bind(body.id).run();
+      return reply("{}");
+    }
+
+    const r = parse(body);
+    if (!r) return refuse(400, "not a plausible report");
+    const key = [r.id, r.build, r.lvl, r.mine, r.prestige];
+    const old = await env.DB.prepare("SELECT src FROM runs WHERE player = ? AND build = ? AND lvl = ? AND mine = ? AND prestige = ?").bind(...key).first("src");
+    await env.DB.prepare(`INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
+        secs = secs + excluded.secs, blocks = blocks + excluded.blocks, xp = xp + excluded.xp, shards = shards + excluded.shards, gems = gems + excluded.gems,
+        src = excluded.src, updated = excluded.updated`)
+      .bind(...key, r.secs, r.blocks, r.xp, r.shards, r.gems, JSON.stringify(merge(JSON.parse(old ?? "{}"), r.src)), Date.now()).run();
+    return reply(await latest(env.DB));
+  },
+
+  async scheduled(event, env) {
+    const now = event.scheduledTime, minute = new Date(now).getUTCMinutes();
+    // ponytail: every summary reads all rows a few times, and the free plan allows 5 million reads a day. Past this many rows
+    // it runs once an hour; keep totals per build instead if that gets too slow.
+    const rows = (await env.DB.prepare("SELECT rows FROM summary WHERE id = 1").first("rows")) ?? 0;
+    if (rows > 5_000 && minute >= 10) return;
+    if (minute < 10 && new Date(now).getUTCHours() === 0) await env.DB.prepare("DELETE FROM runs WHERE updated < ?").bind(now - KEEP).run();
+    const all = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
+    const s = await summarize(all, now, now - KEEP);
+    await env.DB.prepare("INSERT INTO summary VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET at = excluded.at, rows = excluded.rows, json = excluded.json").bind(now, s.rows, s.json).run();
+  },
+};

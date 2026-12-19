@@ -167,7 +167,7 @@ public final class AutoUpgrade extends Module {
                 step = Step.UPGRADES; // This enchant's own page is still open.
             }
         }
-        long shards = shards();
+        long shards = balance(1);
         // The balance on screen can lag behind the purchase.
         if (shardsBefore >= 0 && shards >= shardsBefore && System.currentTimeMillis() - sentAt < 2000) return;
         shardsBefore = -1;
@@ -311,7 +311,8 @@ public final class AutoUpgrade extends Module {
     }
 
     /** The HUD's gems, shards and money are text in a boss bar, in that order. -1 if they aren't there. */
-    private static long shards() {
+    /** What the HUD shows: 0 is gems, 1 shards, 2 money. Less than 0 if it can't be read. */
+    static long balance(int currency) {
         var bars = (Map<?, ?>) get(BossHealthOverlay.class, mc.gui.hud.getBossOverlay(), "events");
         for (Object bar : bars.values()) {
             List<String> amounts = new ArrayList<>();
@@ -319,7 +320,7 @@ public final class AutoUpgrade extends Module {
                 if (style.getFont().toString().contains("hud_text_plain_h6") && AMOUNT.matcher(part).matches()) amounts.add(part);
                 return Optional.empty();
             }, Optional.empty(), Style.EMPTY);
-            if (amounts.size() == 3) return atLeast(amounts.get(1));
+            if (amounts.size() == 3) return atLeast(amounts.get(currency));
         }
         return -1;
     }
