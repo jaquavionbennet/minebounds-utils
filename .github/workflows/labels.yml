@@ -1,0 +1,45 @@
+name: Labels
+on:
+  issues:
+    types: [opened]
+  push:
+    branches: [main]
+    paths: [.github/workflows/labels.yml]
+permissions:
+  issues: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  create:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          label() { gh label create "$1" --color "$2" --description "$3" --force; }
+          label "auto-upgrade" 1d76db "Feature: buying enchant upgrades"
+          label "map finder" 1d76db "Feature: searching the world map"
+          label "backpack overlay" 1d76db "Feature: backpack contents next to the hotbar"
+          label "mine integrity" 1d76db "Feature: how much of a mine is left"
+          label "npc trails" 1d76db "Feature: crumbs leading to the NPCs at spawn"
+          label "build stats" 1d76db "Feature: shared statistics and the best builds"
+          label "hide players" 1d76db "Feature: hiding other players"
+          label "auto-rejoin" 1d76db "Feature: rejoining a full server"
+          label "crash" b60205 "The game crashes or freezes"
+          label "server update" d93f0b "Broke because MineBounds changed something"
+          label "needs info" fbca04 "Waiting for an answer from the reporter"
+          label "planned" 0e8a16 "Will be made"
+          label "not fair play" 000000 "Would break the server's rules, so it won't be made"
+  feature:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label the feature chosen in the form
+        env:
+          BODY: ${{ github.event.issue.body }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          chosen=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### Feature$/ {f=1; next} f && NF {print tolower($0); exit}')
+          case "$chosen" in
+            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"hide players"|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
+          esac

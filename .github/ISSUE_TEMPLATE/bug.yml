@@ -1,0 +1,36 @@
+name: Report a bug
+description: Something is broken or shows the wrong thing.
+labels: [bug]
+body:
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Feature
+      options: [Auto-upgrade, Map finder, Backpack overlay, Mine integrity, NPC trails, Build stats, Hide players, Auto-rejoin, Something else]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got. Screenshots help a lot, just paste them here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: The number in the jar's file name.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: If the game crashed or the chat said a feature was switched off, drop the file `logs/latest.log` here. It can contain your Minecraft name and chat, so look through it first.
+  - type: input
+    id: mods
+    attributes:
+      label: Other mods
+      description: Only if you think they could matter.

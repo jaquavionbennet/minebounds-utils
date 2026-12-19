@@ -18,5 +18,8 @@
   "gems:Refine": 24.0,
   "gems:Selling": 6310.0,
   "xp:Specimen Case": 3.0
- }
+ },
+ "boosters": [
+  "Shards 1.5x"
+ ]
 }

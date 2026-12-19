@@ -41,7 +41,7 @@ final class BuildStatsScreen extends Screen {
             BuildStats.share(!BuildStats.settings.share);
             rebuildWidgets();
         }).bounds(x + 282, 20, 98, 20).build();
-        share.setTooltip(Tooltip.create(Component.literal("Sends your pickaxe, enchants, prestige, mine and what you gain while mining, under a random number. Never your name. Turning it off deletes what you sent.")));
+        share.setTooltip(Tooltip.create(Component.literal("Sends your pickaxe, enchants, boosters, prestige, mine and what you gain while mining, under a random number. Never your name. Turning it off deletes what you sent.")));
         share.active = !BuildStats.SERVER.isEmpty();
         addRenderableWidget(share);
     }
@@ -74,10 +74,10 @@ final class BuildStatsScreen extends Screen {
         int y = TOP + LINE + 2;
         for (Shared.Entry b : best) {
             if (y + 2 * LINE > bottom) return;
-            boolean mine = me.build != null && b.parts.equals(java.util.stream.Stream.concat(java.util.stream.Stream.of(me.build.pick()), me.build.enchants().keySet().stream()).toList());
+            boolean mine = me.build != null && b.parts.equals(me.build.parts());
             g.text(font, percent(b.index[unit]), x, y, color(b.index[unit]), true);
             g.text(font, amount(b.rate[unit]) + " a minute, level " + b.lvl + "+, " + b.players + " players" + (mine ? " (yours)" : ""), x + 36, y, 0xFFFFFFFF, true);
-            fit(g, String.join(", ", b.parts).replace(" Pickaxe", ""), x + 36, y + LINE - 1, end - x - 36);
+            fit(g, String.join(", ", b.parts).replace(" Pickaxe", "").replace("Booster: ", ""), x + 36, y + LINE - 1, end - x - 36);
             y += 2 * LINE + 2;
         }
     }
@@ -88,7 +88,7 @@ final class BuildStatsScreen extends Screen {
         for (Shared.Entry p : all.parts.stream().sorted(Comparator.comparingDouble(p -> -p.index[unit])).toList()) {
             if (y + LINE > bottom) return;
             g.text(font, percent(p.index[unit]), x, y, color(p.index[unit]), true);
-            g.text(font, font.plainSubstrByWidth(p.name, 92), x + 36, y, 0xFFFFFFFF, true);
+            g.text(font, font.plainSubstrByWidth(p.name.replace("Booster: ", ""), 92), x + 36, y, 0xFFFFFFFF, true);
             y += LINE;
         }
     }

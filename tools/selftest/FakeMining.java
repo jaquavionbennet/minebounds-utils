@@ -34,6 +34,16 @@ public class FakeMining {
         ItemStack pick = new ItemStack(Items.DIAMOND_PICKAXE);
         pick.set(DataComponents.CUSTOM_NAME, Component.literal("\uE001Scrap Pickaxe"));
         pick.set(DataComponents.LORE, new ItemLore(List.of(Component.literal("\uE001\uA527"), Component.literal("Arc 14"), Component.literal("Magnetic X"), Component.literal("→ ꔇ + ꔈ ᴛᴏ ᴍᴀɴᴀɢᴇ"))));
+        List<ItemStack> menu = new ArrayList<>(); // Like /boosters, with a shards booster running.
+        for (String[] s : new String[][] {{"ꜱᴇʟʟ ʙᴏɴᴜꜱ", "1x"}, {"ꜱʜᴀʀᴅꜱ ʙᴏɴᴜꜱ", "1.5x"}, {"ᴄᴏᴍʙᴀᴛ ᴇxᴘᴇʀɪᴇɴᴄᴇ ʙᴏɴᴜꜱ", "2x"}}) {
+            ItemStack bottle = new ItemStack(Items.HONEY_BOTTLE);
+            bottle.set(DataComponents.CUSTOM_NAME, Component.literal(s[0]));
+            bottle.set(DataComponents.LORE, new ItemLore(List.of(Component.literal("Earn more"), Component.literal("ᴇꜰꜰᴇᴄᴛɪᴠᴇ:" + s[1]))));
+            menu.add(bottle);
+        }
+        var read = m.getClass().getDeclaredMethod("readBoosters", List.class); read.setAccessible(true);
+        read.invoke(null, menu);
+        read.invoke(null, List.of(pick)); // Another menu changes nothing.
         var server = mc.getSingleplayerServer();
         server.execute(() -> {
             for (int i = 0; i < 6; i++) server.overworld().setBlockAndUpdate(at.offset(i % 3, i / 3, 0), Blocks.STONE.defaultBlockState());

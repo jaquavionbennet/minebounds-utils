@@ -1,0 +1,30 @@
+name: Suggest a feature
+description: Something on MineBounds that takes more clicking, searching or waiting than it should.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Feature
+      description: Pick one to improve it, or "Something else" for a new idea.
+      options: [Something else, Auto-upgrade, Map finder, Backpack overlay, Mine integrity, NPC trails, Build stats, Hide players, Auto-rejoin]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's annoying now?
+      description: What you have to do by hand today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the mod do?
+  - type: checkboxes
+    id: fair
+    attributes:
+      label: Fair play
+      options:
+        - label: A player could do this by hand. It isn't botting while away, and doesn't get around the anti-cheat.
+          required: true

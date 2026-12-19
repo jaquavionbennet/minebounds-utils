@@ -35,18 +35,23 @@ The server decides what it allows. Read its rules, and use this at your own risk
 - Only time spent mining counts: a pause of more than 5 seconds doesn't.
 - Percentages compare a build with others at the same mine and the same enchant level, so a low-level player isn't compared with a maxed one.
 - The middle player's result counts, not the average, and a build is shown once 2 players have it. That limits made-up results, but can't rule them out: anyone can change an open-source mod.
-- Pets, boosters and turbo aren't recorded yet, so results with them look better than the enchants alone.
+- Boosters are only visible to the mod when you open `/boosters`, and count for the next 30 minutes. Open it after starting one, and again when it runs out.
+- Pets and turbo aren't recorded yet, so results with them look better than the enchants alone.
 
 ## Privacy
 
 Sharing your build stats is **off until you turn it on** (K, then "Share mine"). If you do, the mod sends this every 5 minutes of mining, under a random number:
 
-- your pickaxe's name, its enchants and their levels, your prestige and the mine's letter;
+- your pickaxe's name, its enchants and their levels, your boosters, your prestige and the mine's letter;
 - how long you mined, how many blocks you broke, and the XP, shards and gems you got, by source.
 
 It never sends your name, chat, position or anything else. Turning it off deletes what you sent, and anything not updated for 3 weeks is deleted too. The server uses your IP address to limit how often it can be used, and doesn't store it. Opening the Build stats screen downloads the shared results, also if you don't share yours.
 
 Apart from that, the mod sends nothing except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
+
+## Bugs and ideas
+
+[Open an issue](https://github.com/jaquavionbennet/minebounds-utils/issues/new/choose) to report a bug or suggest a feature.
 
 ## Building and contributing
 

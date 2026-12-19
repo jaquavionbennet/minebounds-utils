@@ -22,14 +22,17 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
 import net.minecraft.client.gui.components.BossHealthOverlay;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
@@ -41,8 +44,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * which part of that came from where, and count up for as long as they're shown.
  */
 public final class BuildStats extends Module {
-    /** Empty until the server is online. */
-    static final String SERVER = System.getProperty("mbutils.stats", "");
+    static final String SERVER = System.getProperty("mbutils.stats", "https://mbutils-stats.lying4fun.workers.dev");
     static final List<String> UNITS = List.of("xp", "shards", "gems");
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-stats.json");
     /** Mining means the last block was broken at most this long ago. */
@@ -51,7 +53,7 @@ public final class BuildStats extends Module {
     /** Icons between the HUD's texts. */
     private static final String ICONS = "[\\uE000-\\uF8FF\\x{F0000}-\\x{10FFFF}]+";
     private static final Pattern GAIN = Pattern.compile("^(?:([^|+]+?) \\|.*?)?\\+([\\d,.]+)([KMB]?) (XP|Shard|Gem)s?( Stored)?.*"),
-            SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$");
+            SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$"), TIMES = Pattern.compile("([\\d.]+)x");
     private static final String SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ";
 
     /** Chosen by the player, and kept. The id is random and says nothing about them. */
@@ -61,14 +63,19 @@ public final class BuildStats extends Module {
     }
 
     /** The pickaxe's build, and where it was used. */
-    record Build(String pick, Map<String, Integer> enchants, char mine, int prestige) {
+    record Build(String pick, Map<String, Integer> enchants, List<String> boosters, char mine, int prestige) {
         int bracket() {
             return (int) enchants.values().stream().mapToInt(i -> i).average().orElse(0) / 10 * 10;
         }
 
+        /** As the server lists them. */
+        List<String> parts() {
+            return Stream.of(Stream.of(pick), enchants.keySet().stream(), boosters.stream().map(b -> "Booster: " + b)).flatMap(s -> s).toList();
+        }
+
         /** Levels may go up within a report, as long as they stay in the same bracket. */
         boolean same(Build o) {
-            return o != null && pick.equals(o.pick) && enchants.keySet().equals(o.enchants.keySet()) && bracket() == o.bracket() && mine == o.mine && prestige == o.prestige;
+            return o != null && parts().equals(o.parts()) && bracket() == o.bracket() && mine == o.mine && prestige == o.prestige;
         }
     }
 
@@ -120,6 +127,10 @@ public final class BuildStats extends Module {
     private static long askedAt;
     private long nextSend;
 
+    /** Like "Shards 1.5x", from the last look at the boosters menu: nothing else shows them. */
+    private static List<String> boosters = List.of();
+    private static long boostersUntil;
+
     private int tick, lastBreak = -ACTIVE_TICKS;
     private BlockPos aim;
     private Map<String, List<Double>> lines = Map.of();
@@ -169,6 +180,31 @@ public final class BuildStats extends Module {
     }
 
     @Override
+    public void onMenu(AbstractContainerScreen<?> screen, String title) {
+        readBoosters(screen.getMenu().slots.stream().map(Slot::getItem).toList());
+    }
+
+    private static void readBoosters(List<ItemStack> items) {
+        List<String> found = new ArrayList<>();
+        boolean menu = false;
+        for (ItemStack s : items) {
+            var lore = s.get(DataComponents.LORE);
+            String name = normal(s.getHoverName().getString());
+            if (lore == null || !List.of("Sell Bonus", "Shards Bonus", "Experience Bonus").contains(name)) continue;
+            for (Component line : lore.lines()) {
+                Matcher m = TIMES.matcher(line.getString());
+                if (!normal(line.getString()).startsWith("Effective") || !m.find()) continue;
+                menu = true;
+                if (Double.parseDouble(m.group(1)) > 1) found.add(name.replace("Bonus", "") + m.group(1) + "x");
+            }
+        }
+        if (!menu) return;
+        boosters = found.stream().sorted().toList();
+        // ponytail: how long a booster has left isn't read, as none has been seen running yet. Read it from the menu once one has.
+        boostersUntil = System.currentTimeMillis() + 30 * 60_000;
+    }
+
+    @Override
     public void onChat(String text) {
         Matcher m = SOLD.matcher(text);
         // Blocks are sold after mining them, so this belongs to the last build used.
@@ -207,7 +243,7 @@ public final class BuildStats extends Module {
             if (m.matches()) enchants.put(m.group(1), level(m.group(2)));
         }
         String name = pick.getHoverName().getString().replaceAll(ICONS, "").replaceAll("[^A-Za-z0-9' .+%-]", "").strip();
-        return enchants.isEmpty() || !name.contains("Pickaxe") ? null : new Build(name, enchants, mine, prestige());
+        return enchants.isEmpty() || !name.contains("Pickaxe") ? null : new Build(name, enchants, System.currentTimeMillis() < boostersUntil ? boosters : List.of(), mine, prestige());
     }
 
     static int level(String shown) {
@@ -339,6 +375,7 @@ public final class BuildStats extends Module {
         o.addProperty("pick", r.build.pick);
         r.build.enchants.forEach(enchants::addProperty);
         o.add("enchants", enchants);
+        o.add("boosters", new Gson().toJsonTree(r.build.boosters));
         o.addProperty("mine", "" + r.build.mine);
         o.addProperty("prestige", r.build.prestige);
         o.addProperty("secs", Math.min(900, r.secs));
