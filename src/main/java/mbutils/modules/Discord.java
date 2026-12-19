@@ -20,6 +20,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.Slot;
 import net.neoforged.fml.loading.FMLPaths;
 
 /**
@@ -28,9 +31,11 @@ import net.neoforged.fml.loading.FMLPaths;
  */
 public final class Discord extends Module {
     /** The application registered with Discord. Its name is the card's title. */
-    private static final String APP = System.getProperty("mbutils.discord.app", "");
+    private static final String APP = System.getProperty("mbutils.discord.app", "1583807644949413980");
     private static final String LINK = "https://github.com/jaquavionbennet/minebounds-utils";
     private static final Path GUILD = FMLPaths.CONFIGDIR.get().resolve("mbutils-guild.txt");
+    private static final Pattern CREATED = Pattern.compile("^[^A-Za-z]*Created ([A-Za-z0-9_ ]{3,20})\\. Invite friends with /guild"),
+            LEFT = Pattern.compile("^[^A-Za-z:]*(You (have |were |have been )?(left|kicked|removed)\\b[^:]*|[^:]*\\bdisbanded\\b[^:]*)$", Pattern.CASE_INSENSITIVE);
     /** Discord takes 5 updates in 20 seconds. */
     private static final int UPDATE_MS = 15_000, RETRY_MS = 60_000, GONE_MS = 10_000;
 
@@ -41,7 +46,7 @@ public final class Discord extends Module {
     private volatile long lastTick;
 
     public Discord() {
-        super("Discord status", "Shows MineBounds on your Discord profile, with your prestige, gems and guild tag.", false);
+        super("Discord status", "Shows MineBounds on your Discord profile, with your prestige, gems and guild. Open /guild once so it knows yours.", false);
         try {
             if (Files.exists(GUILD)) guild = Files.readString(GUILD).strip();
         } catch (IOException e) {
@@ -52,7 +57,7 @@ public final class Discord extends Module {
     @Override
     public void onTick() {
         lastTick = System.currentTimeMillis();
-        if (tick++ % 20 != 0 || APP.isEmpty()) return;
+        if (tick++ % 20 != 0) return;
         String gems = AutoUpgrade.shown(0);
         if (gems == null) return; // The HUD isn't there yet.
         details = "Prestige " + BuildStats.prestige() + " | Gems: " + gems + " | " + (guild.isEmpty() ? "No Guild" : guild);
@@ -63,14 +68,35 @@ public final class Discord extends Module {
         }
     }
 
-    /** "AURA ꣹ ꣪  Name: hi": a guild's tag is only shown in front of its members' chat messages. */
+    /** In /guild, the item named after the player's guild says their rank in it. */
+    @Override
+    public void onMenu(AbstractContainerScreen<?> screen, String title) {
+        for (Slot slot : screen.getMenu().slots) {
+            var lore = slot.getItem().get(DataComponents.LORE);
+            if (lore != null && lore.lines().stream().anyMatch(l -> BuildStats.normal(l.getString()).startsWith("Your Rank"))) {
+                guild(slot.getItem().getHoverName().getString());
+                return;
+            }
+        }
+    }
+
     @Override
     public void onChat(String text) {
-        Matcher m = Pattern.compile("^(?:([A-Za-z0-9]{1,16}) )?[^A-Za-z0-9:]+ " + Pattern.quote(mc.player.getScoreboardName()) + ": .*", Pattern.DOTALL).matcher(text);
-        if (!m.matches()) return;
-        String now = m.group(1) == null ? "" : m.group(1);
-        if (now.equals(guild)) return;
-        guild = now;
+        Matcher created = CREATED.matcher(text);
+        if (created.find()) guild(created.group(1));
+        // ponytail: the server's words for leaving are a guess. If they're others, the name stays until the player opens the next guild's menu.
+        else if (LEFT.matcher(text).find()) guild("");
+        else if (guild.isEmpty()) {
+            // "AURA ꣹ ꣪  Name: hi": a guild can buy a tag, shown in front of its members' messages.
+            Matcher tag = Pattern.compile("^([A-Za-z0-9]{1,16}) [^A-Za-z0-9:]+ " + Pattern.quote(mc.player.getScoreboardName()) + ": .*", Pattern.DOTALL).matcher(text);
+            if (tag.matches()) guild(tag.group(1));
+        }
+    }
+
+    private void guild(String name) {
+        name = name.replaceAll("[^A-Za-z0-9_ ]", "").strip();
+        if (name.equals(guild)) return;
+        guild = name;
         try {
             Files.writeString(GUILD, guild);
         } catch (IOException e) {

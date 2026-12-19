@@ -262,9 +262,9 @@ def discord():
     assert first[0] == "1" and sent["cmd"] == "SET_ACTIVITY", first
     assert (card["details"], card["state"]) == ("Prestige 1 | Gems: 38.6K | No Guild", "Using MineBounds Utils"), card
     assert card["buttons"] == [{"label": "Get MineBounds Utils", "url": "https://github.com/jaquavionbennet/minebounds-utils"}], card
-    assert json.loads(second[2:])["args"]["activity"]["details"] == "Prestige 1 | Gems: 38.6K | AURA", second
+    assert json.loads(second[2:])["args"]["activity"]["details"] == "Prestige 1 | Gems: 38.6K | The_Best 1", second
     assert end == "closed", end
-    print("ok: Discord gets a card with prestige, gems and guild tag, and it goes away when switched off")
+    print("ok: Discord gets a card with prestige, gems and guild, and it goes away when switched off")
 
 
 discord()
