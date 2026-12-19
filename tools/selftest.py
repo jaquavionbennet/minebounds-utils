@@ -245,4 +245,27 @@ def stats():
 
 
 stats()
+
+
+def discord():
+    """After stats(), so the HUD still shows prestige 1 and 38.6K gems."""
+    (ROOT / "run/config/mbutils-guild.txt").unlink(missing_ok=True)
+    probe("tools/selftest/FakeDiscord.java")
+    live("reload")
+    until_done = time.time() + 45  # Updates are 15 seconds apart, and it lets go 10 seconds after the world or module is gone.
+    while (r := probe("tools/selftest/FakeDiscordResult.java")).count("\n") < 3 and time.time() < until_done:
+        time.sleep(0.5)
+    hello, first, second, end = r.splitlines()
+    assert json.loads(hello[2:]) == {"v": 1, "client_id": "123"} and hello[0] == "0", hello
+    sent = json.loads(first[2:])
+    card = sent["args"]["activity"]
+    assert first[0] == "1" and sent["cmd"] == "SET_ACTIVITY", first
+    assert (card["details"], card["state"]) == ("Prestige 1 | Gems: 38.6K | No Guild", "Using MineBounds Utils"), card
+    assert card["buttons"] == [{"label": "Get MineBounds Utils", "url": "https://github.com/jaquavionbennet/minebounds-utils"}], card
+    assert json.loads(second[2:])["args"]["activity"]["details"] == "Prestige 1 | Gems: 38.6K | AURA", second
+    assert end == "closed", end
+    print("ok: Discord gets a card with prestige, gems and guild tag, and it goes away when switched off")
+
+
+discord()
 print("ALL OK")

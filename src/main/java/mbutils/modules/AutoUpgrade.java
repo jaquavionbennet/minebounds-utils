@@ -313,6 +313,12 @@ public final class AutoUpgrade extends Module {
     /** The HUD's gems, shards and money are text in a boss bar, in that order. -1 if they aren't there. */
     /** What the HUD shows: 0 is gems, 1 shards, 2 money. Less than 0 if it can't be read. */
     static long balance(int currency) {
+        String shown = shown(currency);
+        return shown == null ? -1 : atLeast(shown);
+    }
+
+    /** The same as the HUD writes it, like 36.4K, or null. */
+    static String shown(int currency) {
         var bars = (Map<?, ?>) get(BossHealthOverlay.class, mc.gui.hud.getBossOverlay(), "events");
         for (Object bar : bars.values()) {
             List<String> amounts = new ArrayList<>();
@@ -320,9 +326,9 @@ public final class AutoUpgrade extends Module {
                 if (style.getFont().toString().contains("hud_text_plain_h6") && AMOUNT.matcher(part).matches()) amounts.add(part);
                 return Optional.empty();
             }, Optional.empty(), Style.EMPTY);
-            if (amounts.size() == 3) return atLeast(amounts.get(currency));
+            if (amounts.size() == 3) return amounts.get(currency);
         }
-        return -1;
+        return null;
     }
 
     /** The lowest balance a rounded display like 3.52K can stand for: 3,515. */

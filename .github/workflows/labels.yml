@@ -23,6 +23,7 @@ jobs:
           label "mine integrity" 1d76db "Feature: how much of a mine is left"
           label "npc trails" 1d76db "Feature: crumbs leading to the NPCs at spawn"
           label "build stats" 1d76db "Feature: shared statistics and the best builds"
+          label "discord status" 1d76db "Feature: the card on Discord profiles"
           label "hide players" 1d76db "Feature: hiding other players"
           label "auto-rejoin" 1d76db "Feature: rejoining a full server"
           label "crash" b60205 "The game crashes or freezes"
@@ -41,5 +42,5 @@ jobs:
         run: |
           chosen=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### Feature$/ {f=1; next} f && NF {print tolower($0); exit}')
           case "$chosen" in
-            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"hide players"|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
+            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"discord status"|"hide players"|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
           esac

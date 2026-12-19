@@ -13,6 +13,7 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | Mine integrity | | How much is left of the mines around you, checked once a minute. |
 | NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
 | Build stats | K | Your XP, shards and gems per minute of mining, and a leaderboard of the best builds from everyone who shares theirs. |
+| Discord status | | Shows MineBounds on your Discord profile while you play, with your prestige, gems and guild tag. On from the start; switch it off in the mod's menu (right Shift). |
 | Auto-rejoin | | A button in the server list that retries the selected server every 10 seconds. |
 
 Right Shift opens the list of modules, where you can turn each one on or off and change its key.
@@ -50,6 +51,8 @@ Sharing your build stats is **off until you turn it on** (K, then "Share mine").
 Your best results are then on the leaderboard for everyone to see, as "Miner" and four random characters. Your Minecraft name is only sent and shown if you also turn on "Name". To prove it's yours, the mod then sends your signed Minecraft profile and the public half of your chat key, and the server keeps only the name.
 
 It never sends your chat, position or anything else. Turning sharing off deletes what you sent, your name too, and anything not updated for 3 weeks is deleted too. The server uses your IP address to limit how often it can be used, and doesn't store it. Opening the Build stats screen downloads the shared results, also if you don't share yours.
+
+"Discord status" hands your prestige, gems and guild tag to the Discord app on your computer, which shows them to whoever can see your activity. Nothing is sent if Discord isn't running or the feature is off.
 
 Apart from that, the mod sends nothing except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
 

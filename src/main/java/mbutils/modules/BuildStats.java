@@ -264,7 +264,7 @@ public final class BuildStats extends Module {
     }
 
     /** The number in "1-I" at the bottom right: the prestige, before the rank's letter. */
-    private static int prestige() {
+    static int prestige() {
         for (BossEvent bar : bars()) {
             List<String> texts = texts(bar);
             for (int i = 1; i < texts.size() - 1; i++)

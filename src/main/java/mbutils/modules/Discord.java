@@ -1,0 +1,180 @@
+package mbutils.modules;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.ByteChannel;
+import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import mbutils.MbUtils;
+import mbutils.Module;
+import net.neoforged.fml.loading.FMLPaths;
+
+/**
+ * "Playing MineBounds" on the player's Discord profile, with their prestige, gems and guild. Talks to the Discord app on
+ * this computer, which does the rest. Nothing is started while Discord isn't running.
+ */
+public final class Discord extends Module {
+    /** The application registered with Discord. Its name is the card's title. */
+    private static final String APP = System.getProperty("mbutils.discord.app", "");
+    private static final String LINK = "https://github.com/jaquavionbennet/minebounds-utils";
+    private static final Path GUILD = FMLPaths.CONFIGDIR.get().resolve("mbutils-guild.txt");
+    /** Discord takes 5 updates in 20 seconds. */
+    private static final int UPDATE_MS = 15_000, RETRY_MS = 60_000, GONE_MS = 10_000;
+
+    private String guild = "";
+    private int tick;
+    private Thread thread;
+    private volatile String details;
+    private volatile long lastTick;
+
+    public Discord() {
+        super("Discord status", "Shows MineBounds on your Discord profile, with your prestige, gems and guild tag.", false);
+        try {
+            if (Files.exists(GUILD)) guild = Files.readString(GUILD).strip();
+        } catch (IOException e) {
+            MbUtils.LOG.error("Could not read {}", GUILD, e);
+        }
+    }
+
+    @Override
+    public void onTick() {
+        lastTick = System.currentTimeMillis();
+        if (tick++ % 20 != 0 || APP.isEmpty()) return;
+        String gems = AutoUpgrade.shown(0);
+        if (gems == null) return; // The HUD isn't there yet.
+        details = "Prestige " + BuildStats.prestige() + " | Gems: " + gems + " | " + (guild.isEmpty() ? "No Guild" : guild);
+        if (thread == null || !thread.isAlive()) {
+            thread = new Thread(this::run, "mbutils-discord");
+            thread.setDaemon(true);
+            thread.start();
+        }
+    }
+
+    /** "AURA ꣹ ꣪  Name: hi": a guild's tag is only shown in front of its members' chat messages. */
+    @Override
+    public void onChat(String text) {
+        Matcher m = Pattern.compile("^(?:([A-Za-z0-9]{1,16}) )?[^A-Za-z0-9:]+ " + Pattern.quote(mc.player.getScoreboardName()) + ": .*", Pattern.DOTALL).matcher(text);
+        if (!m.matches()) return;
+        String now = m.group(1) == null ? "" : m.group(1);
+        if (now.equals(guild)) return;
+        guild = now;
+        try {
+            Files.writeString(GUILD, guild);
+        } catch (IOException e) {
+            MbUtils.LOG.error("Could not save {}", GUILD, e);
+        }
+    }
+
+    /** Until the player leaves the server, or the module is switched off or replaced. Closing the connection removes the card. */
+    private void run() {
+        while (here()) {
+            try (ByteChannel discord = connect()) {
+                JsonObject hello = new JsonObject();
+                hello.addProperty("v", 1);
+                hello.addProperty("client_id", APP);
+                ask(discord, 0, hello);
+                String sent = null;
+                long next = 0;
+                while (here()) {
+                    String now = details;
+                    if (!now.equals(sent) && System.currentTimeMillis() >= next) {
+                        ask(discord, 1, activity(now));
+                        sent = now;
+                        next = System.currentTimeMillis() + UPDATE_MS;
+                    }
+                    Thread.sleep(500);
+                }
+            } catch (IOException | RuntimeException e) {
+                MbUtils.LOG.debug("Discord: {}", e.toString());
+                for (long until = System.currentTimeMillis() + RETRY_MS; here() && System.currentTimeMillis() < until; ) if (!pause()) return;
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private static boolean pause() {
+        try {
+            Thread.sleep(500);
+            return true;
+        } catch (InterruptedException e) {
+            return false;
+        }
+    }
+
+    private boolean here() {
+        return System.currentTimeMillis() - lastTick < GONE_MS;
+    }
+
+    private static JsonObject activity(String details) {
+        JsonObject button = new JsonObject(), activity = new JsonObject(), args = new JsonObject(), o = new JsonObject();
+        button.addProperty("label", "Get MineBounds Utils");
+        button.addProperty("url", LINK);
+        JsonArray buttons = new JsonArray();
+        buttons.add(button);
+        activity.addProperty("details", details);
+        activity.addProperty("state", "Using MineBounds Utils");
+        activity.add("buttons", buttons);
+        args.addProperty("pid", ProcessHandle.current().pid());
+        args.add("activity", activity);
+        o.addProperty("cmd", "SET_ACTIVITY");
+        o.add("args", args);
+        o.addProperty("nonce", UUID.randomUUID().toString());
+        return o;
+    }
+
+    private static ByteChannel connect() throws IOException {
+        String test = System.getProperty("mbutils.discord.socket");
+        if (test != null) return SocketChannel.open(UnixDomainSocketAddress.of(test));
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        List<String> folders = new ArrayList<>();
+        if (windows) folders.add("\\\\.\\pipe\\");
+        else for (String name : new String[] {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) {
+            String folder = System.getenv(name);
+            if (folder != null) for (String in : new String[] {"", "app/com.discordapp.Discord/", "snap.discord/"}) folders.add(folder + "/" + in);
+        }
+        if (!windows) folders.add("/tmp/");
+        for (String folder : folders) {
+            for (int i = 0; i < 10; i++) {
+                try {
+                    String path = folder + "discord-ipc-" + i;
+                    return windows ? new RandomAccessFile(path, "rw").getChannel() : SocketChannel.open(UnixDomainSocketAddress.of(path));
+                } catch (IOException e) {
+                    // Not this one.
+                }
+            }
+        }
+        throw new IOException("not running");
+    }
+
+    /** Sends a message and waits for the answer: kind, length, JSON. */
+    private static void ask(ByteChannel discord, int kind, JsonObject message) throws IOException {
+        byte[] text = message.toString().getBytes(StandardCharsets.UTF_8);
+        ByteBuffer out = ByteBuffer.allocate(8 + text.length).order(ByteOrder.LITTLE_ENDIAN).putInt(kind).putInt(text.length).put(text).flip();
+        while (out.hasRemaining()) discord.write(out);
+        ByteBuffer head = read(discord, 8);
+        int got = head.getInt(), length = head.getInt();
+        if (length < 0 || length > 1 << 20) throw new IOException("bad answer");
+        String answer = StandardCharsets.UTF_8.decode(read(discord, length)).toString();
+        if (got != 1 || !(JsonParser.parseString(answer) instanceof JsonObject o) || o.has("evt") && o.get("evt").toString().equals("\"ERROR\"")) throw new IOException("refused: " + answer);
+    }
+
+    private static ByteBuffer read(ByteChannel from, int length) throws IOException {
+        ByteBuffer b = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
+        while (b.hasRemaining()) if (from.read(b) < 0) throw new IOException("closed");
+        return b.flip();
+    }
+}
