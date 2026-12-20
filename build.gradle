@@ -1,38 +1,40 @@
 plugins {
     id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.150'
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
 }
 
 version = mod_version
 group = 'mbutils'
-base.archivesName = mod_id
+base.archivesName = "${mod_id}-fabric"
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
-neoForge {
-    version = project.neo_version
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+loom {
+    accessWidenerPath = file('src/main/resources/mbutils.classtweaker')
+    mods { "${mod_id}" { sourceSet(sourceSets.main) } }
     runs {
         client {
             client()
-            systemProperty 'mbutils.dev', 'true'
-            systemProperty 'mbutils.stats', 'http://127.0.0.1:8799' // npx wrangler dev --local --port 8799, in server/
+            property 'mbutils.dev', 'true'
+            property 'mbutils.stats', 'http://127.0.0.1:8799' // npx wrangler dev --local --port 8799, in server/
             // ./gradlew runClient -Pworld=Test  -> straight into a singleplayer world
-            if (project.hasProperty('world')) programArguments.addAll '--quickPlaySingleplayer', project.property('world')
+            if (project.hasProperty('runDir')) runDir project.property('runDir')
+            if (project.hasProperty('world')) programArgs '--quickPlaySingleplayer', project.property('world')
         }
-        configureEach { logLevel = org.slf4j.event.Level.INFO }
     }
-    mods { "${mod_id}" { sourceSet(sourceSets.main) } }
 }
 
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-    var props = [minecraft_version_range: minecraft_version_range, neo_version: neo_version,
-                 mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version]
+processResources {
+    var props = [minecraft_version: minecraft_version, loader_version: loader_version, mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version]
     inputs.properties props
-    expand props
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
+    filesMatching('fabric.mod.json') { expand props }
 }
-sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
 
 // The released jar has no development link: that can run code in the game. tools/live.py needs the dev jar or runClient.
 tasks.named('jar') { exclude 'mbutils/Bridge*.class' }
@@ -43,6 +45,13 @@ tasks.register('devJar', Jar) {
 tasks.named('assemble') { dependsOn 'devJar' }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// The packaged jar in the game as players have it, in run-prod/. Never the real statistics or Discord.
+tasks.register('prodClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    mods.setFrom(tasks.named('devJar'), configurations.named('productionRuntimeMods'))
+    runDir = file('run-prod')
+    jvmArgs.addAll('-Dmbutils.stats=http://127.0.0.1:8799', '-Dmbutils.discord.socket=none')
+}
 
 // Compile classpath for tools/live.py, which compiles throwaway probes against the game.
 tasks.register('writeClasspath') {

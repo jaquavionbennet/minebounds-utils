@@ -8,13 +8,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.neoforged.fml.loading.FMLPaths;
 
 /** Holds the live module list: loading, saved settings, and safe dispatch. */
 public final class Modules {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils.json");
     private static final long IDLE_MS = 60_000;
 
     private static List<Module> modules = List.of();
@@ -31,7 +31,8 @@ public final class Modules {
     }
 
     public static Module get(String name) {
-        return modules.stream().filter(m -> m.name.equalsIgnoreCase(name)).findFirst().orElse(null);
+        for (Module m : modules) if (m.name.equalsIgnoreCase(name)) return m;
+        return null;
     }
 
     /** No keyboard or mouse input for a minute: nothing in the mod may act. */

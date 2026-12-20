@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ExtractLevelRenderStateEvent;
+import mbutils.event.InputEvent;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -11,8 +13,6 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
 
 /** Other players are not drawn, and clicks land on whatever is behind them. */
 public final class HidePlayers extends Module {

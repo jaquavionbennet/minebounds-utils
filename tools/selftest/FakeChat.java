@@ -1,3 +1,5 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import java.util.*;
 import mbutils.*;
 import net.minecraft.client.Minecraft;
@@ -53,15 +55,14 @@ public class FakeChat {
     public static Object run(Minecraft mc) {
         System.setProperty("mbutils.chat", "running");
         List<String> sent = Collections.synchronizedList(new ArrayList<>()), r = new ArrayList<>();
-        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-        bus.addListener(net.neoforged.neoforge.event.CommandEvent.class, e -> { if (!done) { sent.add("/" + e.getParseResults().commandString()); e.setCanceled(true); } });
-        bus.addListener(net.neoforged.neoforge.event.ServerChatEvent.class, e -> { if (!done) { sent.add(e.getRawText()); e.setCanceled(true); } });
+        ClientSendMessageEvents.ALLOW_COMMAND.register(c -> done || !sent.add("/" + c));
+        ClientSendMessageEvents.ALLOW_CHAT.register(c -> done || !sent.add(c));
         var chat = mc.gui.hud.getChat();
         mc.gui.setScreen(null);
         chat.clearMessages(false);
         steps(mc); // Loads its class now: the file is gone by the time the rest runs.
         for (String m : List.of("Chat history", "Chat tabs", "Chat colors")) Modules.get(m).enabled = true;
-        bus.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> {
+        ClientTickEvents.END_CLIENT_TICK.register(e -> {
             if (done) return;
             try {
                 switch (tick++) {
@@ -129,8 +130,9 @@ public class FakeChat {
                         box(mc).setValue("typed");
                         // Ctrl+Tab, then the other way round.
                         var ctrlTab = new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB, 0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL, false);
-                        boolean taken = net.neoforged.neoforge.client.ClientHooks.onScreenKeyPressedPre(mc.gui.screen(), ctrlTab);
-                        r.add("ctrl+tab " + taken + " keeps \"" + box(mc).getValue() + "\", focus on box " + (mc.gui.screen().getFocused() == box(mc)));
+                        var key = new mbutils.event.ScreenEvent.KeyPressed.Pre(mc.gui.screen(), ctrlTab);
+                        mbutils.MbUtils.post(key);
+                        r.add("ctrl+tab " + key.isCanceled() + " keeps \"" + box(mc).getValue() + "\", focus on box " + (mc.gui.screen().getFocused() == box(mc)));
                         click(mc, "All");
                         Modules.get("Chat history").enabled = false;
                     }

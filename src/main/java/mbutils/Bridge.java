@@ -74,7 +74,10 @@ final class Bridge {
             if (!first) return;
             MbUtils.KEEP.put("link", http);
             MbUtils.KEEP.put("token", token);
-            http.start();
+            // Its thread is a daemon if the one that starts it is. Otherwise it keeps Java running after the game has closed, which is then reported as a crash.
+            Thread starter = new Thread(http::start, "mbutils-link");
+            starter.setDaemon(true);
+            starter.start();
 
             JsonObject link = new JsonObject();
             link.addProperty("port", http.getAddress().getPort());

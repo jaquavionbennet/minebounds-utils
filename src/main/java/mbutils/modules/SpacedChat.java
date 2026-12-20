@@ -144,7 +144,7 @@ final class SpacedChat extends ChatComponent {
     }
 
     private void draw(ChatGraphicsAccess to, int[] up, int screenHeight, int ticks, DisplayMode mode) throws ReflectiveOperationException {
-        DRAW.invoke(this, new Shifted(to, (int) Math.floor((screenHeight - 40) / (float) getScale()), lineHeight(), up), screenHeight, ticks, mode);
+        DRAW.invoke(this, new Shifted(to, (int) Math.floor((screenHeight - 40) / Minecraft.getInstance().options.chatScale().get().floatValue()), lineHeight(), up), screenHeight, ticks, mode);
     }
 
     @Override

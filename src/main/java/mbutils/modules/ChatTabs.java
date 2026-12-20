@@ -10,6 +10,9 @@ import java.util.function.Supplier;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ClientChatEvent;
+import mbutils.event.ClientChatReceivedEvent;
+import mbutils.event.ScreenEvent;
 import mbutils.modules.Chat.Kind;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,9 +23,6 @@ import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.client.event.ClientChatEvent;
-import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /** All, Global, Guild, Personal and Utils above the chat box. The chosen one decides what is shown and where a message goes. */
 public final class ChatTabs extends Module {

@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
@@ -21,7 +22,6 @@ import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 /**
  * What the chat modules share. The game keeps its chat in two lists, whole messages and the lines on display, and cuts both

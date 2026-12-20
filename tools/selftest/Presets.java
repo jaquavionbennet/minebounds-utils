@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import com.google.gson.*;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.serialization.JsonOps;
@@ -17,8 +18,7 @@ import net.minecraft.server.ServerLinks;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemLore;
-import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import mbutils.event.ScreenEvent;
 
 /** A pretend enchant menu that answers like MineBounds: options, then Equip or Unequip. A click on an enchant that isn't owned is logged as BUY. */
 public class Presets implements DialogConnectionAccess {
@@ -104,8 +104,8 @@ public class Presets implements DialogConnectionAccess {
         Screen s = mc.gui.screen();
         Class<?>[] t = {Screen.class};
         int x = (int) call("left", t, s), w = (int) call("width", t, s), y = (int) call("top", t, s);
-        var e = new ScreenEvent.MouseButtonPressed.Pre(s, new MouseButtonEvent(dx < 0 ? x + w + dx : x + dx, y + row * 22 + 5, new MouseButtonInfo(button, shift ? InputConstants.MOD_SHIFT : 0)), false);
-        NeoForge.EVENT_BUS.post(e);
+        var e = new ScreenEvent.MouseButtonPressed.Pre(s, new MouseButtonEvent(dx < 0 ? x + w + dx : x + dx, y + row * 22 + 5, new MouseButtonInfo(button, shift ? InputConstants.MOD_SHIFT : 0)));
+        mbutils.MbUtils.post(e);
         if (!e.isCanceled()) throw new IllegalStateException("click on row " + row + " not taken");
     }
     static String saved() {
@@ -137,7 +137,7 @@ public class Presets implements DialogConnectionAccess {
             }
         });
         List<String> r = new ArrayList<>();
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             if (tick > 1000) return;
             if (mc.gui.screen() instanceof DialogScreen<?>) shown++;
             try { switch (tick++) {
@@ -167,14 +167,14 @@ public class Presets implements DialogConnectionAccess {
     static void wheel(Minecraft mc, int row, int up) {
         Screen s = mc.gui.screen();
         Class<?>[] t = {Screen.class};
-        var e = new ScreenEvent.MouseScrolled.Pre(s, (int) call("left", t, s) + 5, (int) call("top", t, s) + row * 22 + 5, 0, up);
-        NeoForge.EVENT_BUS.post(e);
+        var e = new ScreenEvent.MouseScrolled.Pre(s, (int) call("left", t, s) + 5, (int) call("top", t, s) + row * 22 + 5, up);
+        mbutils.MbUtils.post(e);
         if (!e.isCanceled()) throw new IllegalStateException("wheel on row " + row + " not taken");
     }
-    static void type(Minecraft mc, String text) { for (char c : text.toCharArray()) NeoForge.EVENT_BUS.post(new ScreenEvent.CharacterTyped.Pre(mc.gui.screen(), new CharacterEvent(c))); }
+    static void type(Minecraft mc, String text) { for (char c : text.toCharArray()) mbutils.MbUtils.post(new ScreenEvent.CharacterTyped.Pre(mc.gui.screen(), new CharacterEvent(c))); }
     static void key(Minecraft mc, int key) {
         var e = new ScreenEvent.KeyPressed.Pre(mc.gui.screen(), new KeyEvent(key, 0, 0, false));
-        NeoForge.EVENT_BUS.post(e);
+        mbutils.MbUtils.post(e);
         if (!e.isCanceled()) throw new IllegalStateException("key " + key + " not taken");
     }
     static void end(Minecraft mc, java.lang.reflect.Field list, Object before, io.netty.channel.ChannelPipeline pipe) {

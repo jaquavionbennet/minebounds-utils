@@ -51,7 +51,7 @@ public final class Leaderboard extends Module {
     public Leaderboard() {
         super("Leaderboard", "Shows the server's leaderboards as one long list instead of 4 rows at a time. The key opens the guild board.", false);
         key = InputConstants.getKey("key.keyboard.j");
-        MbUtils.listen(net.neoforged.neoforge.client.event.ScreenEvent.Opening.class, e -> {
+        MbUtils.listen(mbutils.event.ScreenEvent.Opening.class, e -> {
             boolean asked = e.getCurrentScreen() instanceof GuildMembersScreen;
             if (Modules.get(name) != this || !(enabled || asked) || !Modules.allowedHere()) return;
             Page page = read(e.getNewScreen());

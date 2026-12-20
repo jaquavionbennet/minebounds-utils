@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
@@ -11,8 +12,6 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** Opens a pretend 18-slot backpack, then mines, gets HUD popups, an area effect, a refused break and a sale. */
 public class FakeBackpack {
@@ -57,7 +56,7 @@ public class FakeBackpack {
         BlockPos at = mc.player.blockPosition().offset(2, 0, 2);
         mc.gui.hud.getBossOverlay().reset();
         mc.gui.hud.getBossOverlay().update(ClientboundBossEventPacket.createAddPacket(hud));
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             try {
                 switch (tick++) {
                     case 0 -> { for (int i = 0; i < 4; i++) set(mc, at.above(i), i == 3 ? Blocks.COAL_BLOCK : Blocks.COPPER_ORE); for (int i = 0; i < 3; i++) set(mc, at.offset(1, i, 0), Blocks.GRANITE); set(mc, at.offset(0, 0, 3), Blocks.STONE); }

@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.*;
@@ -5,8 +6,6 @@ import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.world.BossEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** A collectible, a claimed one, furniture, and one without a box to click. Then claims the first, and gets gems and an item for it. */
 public class FakeCollectibles {
@@ -48,7 +47,7 @@ public class FakeCollectibles {
         paper(mc, 4, 2, "\"minecraft:item_name\":{text:\"Horizontal TV\"},\"minecraft:custom_model_data\":{floats:[5f]},\"minecraft:custom_data\":{nexo:{furniture:1b}}");
         box(mc, 4, 2);
         paper(mc, 4, 4, frog);
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             var m = mbutils.Modules.get("Collectibles");
             switch (tick++) {
                 case 45 -> { System.setProperty("mbutils.collectibles", "before " + open(m)); gems(mc, "36.2K"); command(mc, "give @a golden_carrot 3"); } // The reward can come first.

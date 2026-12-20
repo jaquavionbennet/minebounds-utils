@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "mbutils.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GuiMixin",
+    "HudMixin",
+    "KeyboardHandlerMixin",
+    "MinecraftMixin",
+    "MouseHandlerMixin",
+    "MultiPlayerGameModeMixin",
+    "ScreenMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

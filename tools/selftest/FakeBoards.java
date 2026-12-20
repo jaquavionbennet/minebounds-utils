@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.nio.file.*;
@@ -79,7 +80,7 @@ public class FakeBoards implements DialogConnectionAccess {
         FakeBoards server = new FakeBoards(mc);
         List<String> r = new ArrayList<>();
         server.show();
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> {
+        ClientTickEvents.END_CLIENT_TICK.register(e -> {
             if (r.size() == 99) return;
             try {
                 switch (tick++) {

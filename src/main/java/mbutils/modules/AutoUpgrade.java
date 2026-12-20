@@ -10,16 +10,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.Map;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
-import net.minecraft.client.gui.components.BossHealthOverlay;
+import mbutils.event.ScreenEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -33,9 +32,7 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.body.ItemBody;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /**
  * While switched on (U), keeps buying one level at a time of the equipped pickaxe enchant with the lowest level, or the
@@ -329,9 +326,11 @@ public final class AutoUpgrade extends Module {
         return new Page(slots, equipped, text.toString(), buttons[0], buttons[1], buttons[2]);
     }
 
+    private static final Pattern IMAGES = Pattern.compile("[\\uE000-\\uF8FF]");
+
     /** Without the private-use characters the server uses as images and spacing. */
     static String visible(String s) {
-        return s.replaceAll("[\\uE000-\\uF8FF]", "");
+        return IMAGES.matcher(s).replaceAll("");
     }
 
     /** The HUD's gems, shards and money are text in a boss bar, in that order. -1 if they aren't there. */
@@ -341,16 +340,26 @@ public final class AutoUpgrade extends Module {
         return shown == null ? -1 : atLeast(shown);
     }
 
+    private static List<String> amounts;
+    private static int hud = -1;
+
     /** The same as the HUD writes it, like 36.4K, or null. */
     static String shown(int currency) {
-        var bars = (Map<?, ?>) get(BossHealthOverlay.class, mc.gui.hud.getBossOverlay(), "events");
-        for (Object bar : bars.values()) {
+        if (hud != Hud.version()) {
+            hud = Hud.version();
+            amounts = amounts();
+        }
+        return amounts == null ? null : amounts.get(currency);
+    }
+
+    private static List<String> amounts() {
+        for (Component bar : Hud.names()) {
             List<String> amounts = new ArrayList<>();
-            ((BossEvent) bar).getName().visit((style, part) -> {
+            bar.visit((style, part) -> {
                 if (style.getFont().toString().contains("hud_text_plain_h6") && AMOUNT.matcher(part).matches()) amounts.add(part);
                 return Optional.empty();
             }, Optional.empty(), Style.EMPTY);
-            if (amounts.size() == 3) return amounts.get(currency);
+            if (amounts.size() == 3) return amounts;
         }
         return null;
     }

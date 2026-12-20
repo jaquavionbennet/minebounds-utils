@@ -10,11 +10,13 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.item.ItemModel;
 import net.minecraft.client.renderer.item.ItemModelResolver;
@@ -29,12 +31,11 @@ import net.minecraft.world.entity.ItemOwner;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.loading.FMLPaths;
 import org.joml.Matrix4f;
 
 /** Free looks for the player's own pickaxe, made with shaders. Nothing is sent to the Minecraft server, so only players with this mod see them. */
 public final class PickaxeLooks extends Module {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-pickaxe.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-pickaxe.json");
     private static final String KEEP = "item models";
     private static final long REFRESH_MS = 300_000;
     private static final Field MODELS = Shaders.field(ModelManager.class, "bakedItemStackModels"), LAYERS = Shaders.field(ItemStackRenderState.class, "layers"),
@@ -176,14 +177,19 @@ public final class PickaxeLooks extends Module {
             int count = (int) Shaders.get(COUNT, out);
             if (look == null || look.plain() || count == first) return;
             ItemStackRenderState.LayerRenderState from = null;
+            ItemQuads shape = null;
             for (int i = first; i < count; i++) {
                 var layer = ((ItemStackRenderState.LayerRenderState[]) Shaders.get(LAYERS, out))[i];
                 ItemQuads quads = (ItemQuads) Shaders.get(QUADS, layer);
                 if (quads.isEmpty()) continue;
-                if (from == null) from = layer;
-                ItemQuads coated = look.coating() == Look.Coating.NONE ? null : Coat.dress(quads, look.coating());
+                if (from == null) {
+                    from = layer;
+                    shape = quads;
+                }
+                List<Coat.Part> coated = look.coating() == Look.Coating.NONE ? null : Coat.dress(quads, look.coating());
                 if (coated == null) continue;
-                layer.setQuads(coated);
+                layer.setQuads(ItemQuads.EMPTY);
+                layer.setupSpecialModel(Coat.INSTANCE, coated);
                 layer.setFoilType(ItemStackRenderState.FoilType.NONE);
             }
             out.appendModelIdentityElement(look);
@@ -192,7 +198,7 @@ public final class PickaxeLooks extends Module {
             var sparks = out.newLayer();
             sparks.setItemTransform((ItemTransform) Shaders.get(TRANSFORM, from));
             sparks.setLocalTransform((Matrix4f) Shaders.get(LOCAL, from));
-            sparks.setupSpecialModel(Sparks.INSTANCE, new Sparks.On(look, (ItemQuads) Shaders.get(QUADS, from), context == ItemDisplayContext.GUI));
+            sparks.setupSpecialModel(Sparks.INSTANCE, new Sparks.On(look, shape, context == ItemDisplayContext.GUI));
         }
     }
 }

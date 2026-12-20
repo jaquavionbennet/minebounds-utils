@@ -1,3 +1,5 @@
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import com.mojang.authlib.GameProfile;
 import java.util.*;
 import mbutils.Module;
@@ -7,8 +9,7 @@ import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.phys.*;
-import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.common.NeoForge;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 
 /** A player stands in front of an NPC. Clicks with players shown, then hidden. Read the result with CrowdResult. */
 public class Crowd {
@@ -45,12 +46,12 @@ public class Crowd {
         real = spawn(mc, UUID.randomUUID(), "Real", me.add(0, 0, 1.2));
         fake = spawn(mc, new UUID(0x2000L, 0x8000000000000001L), "FakeNpc", me.add(1.5, 0, 3));
         Module hide = Modules.get("Hide players");
-        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, ExtractLevelRenderStateEvent.class, e ->
-            drawn = e.getRenderState().entityRenderStates.stream().mapToInt(s -> s instanceof AvatarRenderState a ? (a.id == real.getId() ? 1 : a.id == fake.getId() ? 2 : 0) : 0).sum());
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, e -> {
+        LevelExtractionEvents.END_EXTRACTION.register(e ->
+            drawn = e.levelState().entityRenderStates.stream().mapToInt(s -> s instanceof AvatarRenderState a ? (a.id == real.getId() ? 1 : a.id == fake.getId() ? 2 : 0) : 0).sum());
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             switch (step++) {
-                case 20, 60 -> KeyMapping.click(mc.options.keyUse.getKey());
-                case 25, 65 -> KeyMapping.click(mc.options.keyAttack.getKey());
+                case 20, 60 -> KeyMapping.click(KeyMappingHelper.getBoundKeyOf(mc.options.keyUse));
+                case 25, 65 -> KeyMapping.click(KeyMappingHelper.getBoundKeyOf(mc.options.keyAttack));
                 case 40, 80 -> log.append("drawn=").append(drawn).append(" npc=").append(look(mc)).append(" | ");
                 case 45 -> hide.onPress();
                 case 85 -> { hide.onPress(); }

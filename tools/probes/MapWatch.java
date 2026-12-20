@@ -6,8 +6,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import mbutils.event.ClientTickEvent;
 
 /** Read-only timeline of what happens around /worldmap: screens, post effects, packets per second and the odd ones in full. */
 public class MapWatch {
@@ -27,7 +26,7 @@ public class MapWatch {
             @Override public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception { note("<", msg); super.channelRead(ctx, msg); }
             @Override public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise p) throws Exception { note(">", msg); super.write(ctx, msg, p); }
         });
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
+        mbutils.MbUtils.listen(ClientTickEvent.Post.class, e -> {
             if (mc.player == null) return;
             String now = "screen=" + (mc.gui.screen() == null ? null : mc.gui.screen().getClass().getSimpleName()) + " post=" + mc.player.getActivePostEffects()
                     + " camera=" + (mc.getCameraEntity() == mc.player ? "self" : mc.getCameraEntity()) + " vehicle=" + (mc.player.getVehicle() == null ? null : mc.player.getVehicle().getType().toShortString() + "#" + mc.player.getVehicle().getId());

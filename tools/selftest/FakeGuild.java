@@ -1,3 +1,5 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.nio.file.*;
@@ -41,11 +43,8 @@ public class FakeGuild implements DialogConnectionAccess {
         return s;
     }
 
-    void command(net.neoforged.neoforge.event.CommandEvent e) {
-        String c = e.getParseResults().commandString();
-        if (done || !c.startsWith("guild") && !c.startsWith("leaderboard")) return;
+    void command(String c) {
         asked.add(c);
-        e.setCanceled(true);
         if (c.startsWith("leaderboard")) { mc.execute(this::show); return; }
         if (c.equals("guild logs")) { if (logOpens) mc.execute(() -> showLog("all", 1)); return; }
         var box = new SimpleContainer(54);
@@ -54,7 +53,7 @@ public class FakeGuild implements DialogConnectionAccess {
             for (int i = 0; i < members.size(); i++) box.setItem(i, item(members.get(i), "ꥪ", "ʀᴀɴᴋ:" + (i == 1 ? "Owner" : "Member"), "ᴊᴏɪɴᴇᴅ:19 Dec 2026", "ꜱᴛᴀᴛᴜꜱ:" + (online.contains("" + (i + 1)) ? "Online" : "Offline")));
             box.setItem(40, item("ᴍᴇᴍʙᴇʀꜱ", "ᴍᴇᴍʙᴇʀꜱ:6/20"));
         }
-        e.getExecutionContext().getServer().getPlayerList().getPlayers().getFirst().openMenu(new SimpleMenuProvider((id, inv, pl) -> ChestMenu.sixRows(id, inv, box), Component.literal("x")));
+        mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().openMenu(new SimpleMenuProvider((id, inv, pl) -> ChestMenu.sixRows(id, inv, box), Component.literal("x")));
     }
 
     /** The log like the server's: a filter, and older pages until there are none. A page shows the 2 newest entries left. */
@@ -151,10 +150,13 @@ public class FakeGuild implements DialogConnectionAccess {
         oldOn = alerts.enabled;
         alerts.enabled = true;
         mc.gui.hud.getChat().clearMessages(false);
-        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-        bus.addListener(net.neoforged.neoforge.event.CommandEvent.class, g::command);
+        ClientSendMessageEvents.ALLOW_COMMAND.register(c -> {
+            if (g.done || !c.startsWith("guild") && !c.startsWith("leaderboard")) return true;
+            mc.getSingleplayerServer().execute(() -> g.command(c));
+            return false;
+        });
         table.onPress();
-        bus.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> {
+        ClientTickEvents.END_CLIENT_TICK.register(e -> {
             if (g.done) return;
             try {
                 wait++;

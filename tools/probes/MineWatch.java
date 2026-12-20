@@ -6,13 +6,12 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.world.entity.*;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import mbutils.event.ClientTickEvent;
 
 /** Read only: own breaks, blocks near the player turning to air, HUD popup lines, entities spawning near, and opened menus. Run again to stop. */
 public class MineWatch {
     static Path file;
-    static java.util.function.Consumer<ClientTickEvent.Post> tick;
+    static boolean done;
     static String hud = "", menu = "";
     static final StringBuffer O = new StringBuffer();
     static int n;
@@ -31,8 +30,9 @@ public class MineWatch {
                 super.write(ctx, msg, p);
             }
         });
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, tick = e -> {
-            if (c.pipeline().get("mbutils_mine") == null || mc.player == null) { NeoForge.EVENT_BUS.unregister(tick); flush(); return; }
+        mbutils.MbUtils.listen(ClientTickEvent.Post.class, e -> {
+            if (done) return;
+            if (c.pipeline().get("mbutils_mine") == null || mc.player == null) { done = true; flush(); return; }
             StringBuilder h = new StringBuilder();
             try {
                 var ev = net.minecraft.client.gui.components.BossHealthOverlay.class.getDeclaredField("events"); ev.setAccessible(true);

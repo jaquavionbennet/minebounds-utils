@@ -1,11 +1,18 @@
-"""End-to-end check against the dev client. Start it first: ./gradlew runClient"""
-import hashlib, json, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
+"""End-to-end check against the dev client. Start it first: ./gradlew runClient
+
+It has two halves that don't need each other. Both at once, each with its own game:
+  ./gradlew runClient                  and  python tools/selftest.py 1
+  ./gradlew runClient -PrunDir=run2    and  MBUTILS_RUN=run2 python tools/selftest.py 2
+Or name the ones to run, like: python tools/selftest.py patch gold
+"""
+import hashlib, json, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import live as livelink
 
 ROOT = Path(__file__).resolve().parent.parent
+RUN = livelink.RUN
 
 
 def live(*args, ok=True):
@@ -36,7 +43,7 @@ def open_chest():
     return until(lambda s: len(s.get("menu", {}).get("items", [])) == 5, "chest with 5 stacks")
 
 
-link = json.loads((ROOT / "run/mbutils/link.json").read_text())
+link = json.loads((RUN / "mbutils/link.json").read_text())
 try:
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{link['port']}/state", headers={"X-Token": "wrong"}))
     raise AssertionError("bad token accepted")
@@ -53,49 +60,51 @@ time.sleep(1)
 assert probe("tools/selftest/FreeMouse.java") == "in use by the game: true, cursor held: false"
 print("ok: the test game leaves the mouse cursor alone")
 
-try:
-    live("reload", str(ROOT / "tools/selftest"))
-    assert state()["modules"] == ["Grab on", "Thrower on", "Auto off"], state()["modules"]
+def modules():
+    try:
+        live("reload", str(ROOT / "tools/selftest"))
+        assert state()["modules"] == ["Grab on", "Thrower on", "Auto off"], state()["modules"]
 
-    menu = open_chest()["menu"]
-    assert menu["title"] == "Test: Shop/1" and menu["items"][0]["tooltip"][0] == "Test gem 0", menu
-    print(probe("tools/probes/Key.java"))
-    s = until(lambda s: not s["menu"]["items"] and s["clicksQueued"] == 0, "chest emptied by the key press")
-    assert sum(i["count"] for i in s["menu"]["playerItems"]) == 60
-    print("ok: key press -> queued clicks -> items moved")
+        menu = open_chest()["menu"]
+        assert menu["title"] == "Test: Shop/1" and menu["items"][0]["tooltip"][0] == "Test gem 0", menu
+        print(probe("tools/probes/Key.java"))
+        s = until(lambda s: not s["menu"]["items"] and s["clicksQueued"] == 0, "chest emptied by the key press")
+        assert sum(i["count"] for i in s["menu"]["playerItems"]) == 60
+        print("ok: key press -> queued clicks -> items moved")
 
-    assert (ROOT / "run/mbutils/menus/Test Shop1.json").exists(), "menu was not recorded"
-    open_chest()
-    time.sleep(0.5)
-    assert len(state()["menu"]["items"]) == 5, "reactive module ran while off"
-    probe("tools/selftest/EnableAuto.java")
-    probe("tools/probes/OpenChest.java")
-    until(lambda s: len(s.get("menu", {}).get("items", [])) == 4, "reactive module taking one stack by itself")
-    probe("tools/selftest/EnableAuto.java")
-    print("ok: menu recorded, reactive module off by default and works once enabled")
+        assert (RUN / "mbutils/menus/Test Shop1.json").exists(), "menu was not recorded"
+        open_chest()
+        time.sleep(0.5)
+        assert len(state()["menu"]["items"]) == 5, "reactive module ran while off"
+        probe("tools/selftest/EnableAuto.java")
+        probe("tools/probes/OpenChest.java")
+        until(lambda s: len(s.get("menu", {}).get("items", [])) == 4, "reactive module taking one stack by itself")
+        probe("tools/selftest/EnableAuto.java")
+        print("ok: menu recorded, reactive module off by default and works once enabled")
 
-    open_chest()
-    assert probe("tools/selftest/QueueThenClose.java") == "5"
-    s = until(lambda s: s["clicksQueued"] == 0, "queue dropped")
-    assert not s.get("inventory"), s
-    print("ok: queue dropped when the menu closes")
+        open_chest()
+        assert probe("tools/selftest/QueueThenClose.java") == "5"
+        s = until(lambda s: s["clicksQueued"] == 0, "queue dropped")
+        assert not s.get("inventory"), s
+        print("ok: queue dropped when the menu closes")
 
-    open_chest()
-    assert probe("tools/selftest/QueueThenIdle.java") == "5"
-    time.sleep(0.5)
-    s = state()
-    assert len(s["menu"]["items"]) == 5 and s["clicksQueued"] == 0, "clicked while the player was idle"
-    print("ok: nothing is clicked while the player is idle")
+        open_chest()
+        assert probe("tools/selftest/QueueThenIdle.java") == "5"
+        time.sleep(0.5)
+        s = state()
+        assert len(s["menu"]["items"]) == 5 and s["clicksQueued"] == 0, "clicked while the player was idle"
+        print("ok: nothing is clicked while the player is idle")
 
-    live("press", "Thrower")
-    assert "Thrower off" in state()["modules"]
-    print("ok: failing module switched off, game still running")
+        live("press", "Thrower")
+        assert "Thrower off" in state()["modules"]
+        print("ok: failing module switched off, game still running")
 
-    live("reload", str(ROOT / "tools/probes"), ok=False)
-    assert len(state()["modules"]) == 3
-    print("ok: failed reload keeps the old modules")
-finally:
-    print(live("reload"))
+        live("reload", str(ROOT / "tools/probes"), ok=False)
+        assert len(state()["modules"]) == 3
+        print("ok: failed reload keeps the old modules")
+    finally:
+        print(live("reload"))
+
 
 def crowd():
     """1 = the player in front is drawn, 2 = the fake-player NPC is drawn."""
@@ -108,9 +117,10 @@ def crowd():
         time.sleep(0.5)
     raise AssertionError("crowd test never finished")
 
-r = crowd()
-assert r == "drawn=3 npc= | drawn=2 npc=attacked interacted | after drawn=3", r
-print("ok: hidden players are not drawn and clicks reach the NPC behind them")
+def hidden_players():
+    r = crowd()
+    assert r == "drawn=3 npc= | drawn=2 npc=attacked interacted | after drawn=3", r
+    print("ok: hidden players are not drawn and clicks reach the NPC behind them")
 
 
 def enchants():
@@ -138,9 +148,6 @@ def enchants():
     print("ok: auto-upgrade buys the lowest level or lowest price with the menu open or hidden, waits when short, stops when refused or maxed")
 
 
-enchants()
-
-
 def leaderboard():
     probe("tools/probes/CloseScreen.java")
     probe("tools/selftest/FakeBoards.java")
@@ -155,9 +162,6 @@ def leaderboard():
     assert lines[5].startswith("Gems ") and lines[5].endswith("end, The server didn't answer. Close this and open it again."), r
     assert lines[6] == "guilds change xp guilds change xp silence", r  # never two questions at once
     print("ok: leaderboards are read page by page into one list, as far as it's scrolled, for players and guilds")
-
-
-leaderboard()
 
 
 def fake(name):
@@ -184,9 +188,6 @@ def guild():
     print("ok: the guild table joins the members menu with three boards and the vault's log, and changes in the guild are told once")
 
 
-guild()
-
-
 def chat():
     r = fake("Chat")
     assert r.splitlines() == [
@@ -207,11 +208,8 @@ def chat():
     print("ok: chat keeps 2,000 messages, shows only the chosen tab's and sends to where the tab says")
 
 
-chat()
-
-
 def map_finder():
-    saved = ROOT / "run/config/mbutils-places.json"
+    saved = RUN / "config/mbutils-places.json"
     saved.write_text("[]", encoding="utf-8")
     live("reload")
     probe("tools/selftest/FakeMap.java")
@@ -226,9 +224,6 @@ def map_finder():
     assert r.startswith("candidates shown true, target B icon ? at -234,96, closed true"), r
     assert '"label":"B"' in saved.read_text(encoding="utf-8")
     print("ok: map icons are recorded, unknown mines can be labelled and found by letter")
-
-
-map_finder()
 
 
 def backpack():
@@ -259,9 +254,6 @@ def backpack():
     print("ok: backpack overlay counts mining, enchants and sales, and ignores other players")
 
 
-backpack()
-
-
 def mines():
     probe("tools/selftest/FakeMines.java")
     until_done = time.time() + 15
@@ -271,9 +263,6 @@ def mines():
     r = probe("tools/selftest/FakeMinesResult.java")
     assert r == "[0% Old Man's Grotto, 20% Mine G 2, 30% Mine G, 50% Mine G, open for 1:02:05 1:01 true] next in a minute", r  # not the one with a gap, nor the one full of note blocks
     print("ok: closed mines are measured once a minute and named, also when they share a wall; light blocks count as empty; a timed one has its name and time left")
-
-
-mines()
 
 
 def npcs():
@@ -286,12 +275,9 @@ def npcs():
     print("ok: trails lead to every NPC that can be reached on foot, around walls and up steps, and their names never overlap")
 
 
-npcs()
-
-
 def collectibles():
     """After npcs(), and before anything else changes the HUD or the inventory."""
-    (ROOT / "run/config/mbutils-collectibles.json").unlink(missing_ok=True)
+    (RUN / "config/mbutils-collectibles.json").unlink(missing_ok=True)
     live("reload")
     probe("tools/selftest/FakeCollectibles.java")
     end = time.time() + 15
@@ -302,54 +288,50 @@ def collectibles():
                               "[MBU] Red Frog claimed: less than your rounded balance can show.", "[MBU] Red Frog claimed: +200 Gems, +50 XP."], r
     print("ok: only unclaimed collectibles get a box, and claiming one says what it gave")
 
+def singles():
+    r = probe("tools/selftest/CollectibleOwner.java")
+    assert r == "crowd {}; alone 19 {}; alone 20 {A=true}; bare 59 {A=false}; bare 60 {}; chat {B=true}; nothing clicked {}; stays {B=true}; old file {A=false}", r
+    print("ok: a label that stays with nobody else there counts for good, and so does what the server says about the one that was clicked")
 
-collectibles()
-r = probe("tools/selftest/CollectibleOwner.java")
-assert r == "crowd {}; alone 19 {}; alone 20 {A=true}; bare 59 {A=false}; bare 60 {}; chat {B=true}; nothing clicked {}; stays {B=true}; old file {A=false}", r
-print("ok: a label that stays with nobody else there counts for good, and so does what the server says about the one that was clicked")
 
+    r = probe("tools/selftest/BreakParticles.java")
+    assert r == "on 65, off 1 saved true and read true, module disabled 65, on 65 saved false", r
+    print("ok: block particles can be switched off, others stay")
 
-r = probe("tools/selftest/BreakParticles.java")
-assert r == "on 65, off 1 saved true and read true, module disabled 65, on 65 saved false", r
-print("ok: block particles can be switched off, others stay")
+    r = probe("tools/selftest/TreasureMap.java")
+    assert r == "new 4 [Number of blocks not measured yet]; half 4 [~560 / ~1,120 blocks]; other 4 [~1,510 / ~3,000 blocks]; friend 4 [~0 / ~1,120 blocks, usually]; exact 4 []; restarted 4 [~560 / ~1,120 blocks]", r
+    print("ok: treasure maps without numbers get them measured")
 
-r = probe("tools/selftest/TreasureMap.java")
-assert r == "new 4 [Number of blocks not measured yet]; half 4 [~560 / ~1,120 blocks]; other 4 [~1,510 / ~3,000 blocks]; friend 4 [~0 / ~1,120 blocks, usually]; exact 4 []; restarted 4 [~560 / ~1,120 blocks]", r
-print("ok: treasure maps without numbers get them measured")
-
-probe("tools/selftest/Presets.java")
-until_done = time.time() + 60
-while (r := probe("tools/selftest/PresetsResult.java")) == "running" and time.time() < until_done:
-    time.sleep(1)
-assert r.splitlines() == [
-    "saved: [{name:Preset 1,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Preset 2,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false}]",
-    "named: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
-    "turbo off: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:true}]",
-    "turbo on, round the list: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
-    "clicked: . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65]",
-    "next: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
-    "previous: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
-    "turbo: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
-    "over: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
-    "short: / . => [Blast 14, Arc 65] shown 0",
-    "three presses: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
-    "replaced: [{name:Mining,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
-    "asked: true",
-    "deleted: [{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
-    "rows 10 from 2, wheel up 1",
-    "not owned: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 => [Arc 65] shown 0",
-    "no answer: / / / => [Blast 14] shown 0 busy false",
-]
-print("ok: enchant presets are saved, renamed, swapped without the menu, used during Turbo, and never buy anything")
+    probe("tools/selftest/Presets.java")
+    until_done = time.time() + 60
+    while (r := probe("tools/selftest/PresetsResult.java")) == "running" and time.time() < until_done:
+        time.sleep(1)
+    assert r.splitlines() == [
+        "saved: [{name:Preset 1,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Preset 2,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false}]",
+        "named: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+        "turbo off: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:true}]",
+        "turbo on, round the list: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+        "clicked: . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65]",
+        "next: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+        "previous: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
+        "turbo: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+        "over: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
+        "short: / . => [Blast 14, Arc 65] shown 0",
+        "three presses: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+        "replaced: [{name:Mining,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+        "asked: true",
+        "deleted: [{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+        "rows 10 from 2, wheel up 1",
+        "not owned: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 => [Arc 65] shown 0",
+        "no answer: / / / => [Blast 14] shown 0 busy false",
+    ]
+    print("ok: enchant presets are saved, renamed, swapped without the menu, used during Turbo, and never buy anything")
 
 
 def looks():
     r = probe("tools/selftest/PickaxeLook.java")
     assert r == "coatings 14 bad 0; mine haki 2; menu haki 2; shop plain 1; friend frost 1; stranger plain 1; off plain 1; read 1", r
     print("ok: looks are on the player's own pickaxe and on those of others who share one, not on a shop's")
-
-
-looks()
 
 
 def stats():
@@ -366,10 +348,10 @@ def stats():
 
     server = HTTPServer(("127.0.0.1", 0), Server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    (ROOT / "run/stats-port.txt").write_text(str(server.server_port))
-    (ROOT / "run/config/mbutils-stats.json").unlink(missing_ok=True)
+    (RUN / "stats-port.txt").write_text(str(server.server_port))
+    (RUN / "config/mbutils-stats.json").unlink(missing_ok=True)
     x, _, z = (int(n) for n in state()["position"].split(", "))
-    (ROOT / "run/config/mbutils-places.json").write_text(json.dumps([{"icon": "\ua8f6", "x": x, "z": z}]), encoding="utf-8")
+    (RUN / "config/mbutils-places.json").write_text(json.dumps([{"icon": "\ua8f6", "x": x, "z": z}]), encoding="utf-8")
     probe("tools/selftest/StatsServer.java")
     live("reload")
     probe("tools/selftest/FakeMining.java")
@@ -388,12 +370,9 @@ def stats():
     print("ok: gains are counted by source only while mining, sent under a random id, and deleted on request")
 
 
-stats()
-
-
 def discord():
     """After stats(), so the HUD still shows prestige 1 and 38.6K gems."""
-    (ROOT / "run/config/mbutils-guild.txt").unlink(missing_ok=True)
+    (RUN / "config/mbutils-guild.txt").unlink(missing_ok=True)
     probe("tools/selftest/FakeDiscord.java")
     live("reload")
     until_done = time.time() + 60  # Updates are 15 seconds apart, and it lets go 10 seconds after the world or module is gone.
@@ -410,9 +389,6 @@ def discord():
     assert json.loads(again[2:])["args"] == json.loads(second[2:])["args"], "the card isn't repeated, so it stays away once Discord drops it"
     assert end == "closed", end
     print("ok: Discord gets a card with prestige, gems and guild, and it goes away when switched off")
-
-
-discord()
 
 
 def queue():
@@ -452,15 +428,15 @@ def patch():
 
     server = HTTPServer(("127.0.0.1", 0), GitHub)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    (ROOT / "run/github-port.txt").write_text(str(server.server_port))
+    (RUN / "github-port.txt").write_text(str(server.server_port))
     compiled = {str(f.relative_to(ROOT / "build/classes/java/main")).replace("\\", "/"): f.read_bytes() for f in (ROOT / "build/classes/java/main").rglob("*.class") if not f.name.startswith("Bridge")}  # as in a release
-    toml = (ROOT / "build/generated/sources/modMetadata/META-INF/neoforge.mods.toml").read_text()
-    number = re.search(r'\nversion="(.*?)"', toml)[1]
+    about = (ROOT / "build/resources/main/fabric.mod.json").read_text()
+    number = json.loads(about)["version"]
 
-    def jar(version, publish=True, change={}, about=lambda t: t):
+    def jar(version, publish=True, change={}, edit=lambda t: t):
         path = files / f"{version}.jar"
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("META-INF/neoforge.mods.toml", about(toml.replace(f'\nversion="{number}"', f'\nversion="{version}"')))
+            z.writestr("fabric.mod.json", edit(about.replace(f'"version": "{number}"', f'"version": "{version}"')))
             for name, data in {**compiled, **change}.items():
                 if data is not None:
                     z.writestr(name, data)
@@ -479,6 +455,8 @@ def patch():
             return {"mbutils/" + f.name: f.read_bytes() for f in (Path(out) / "mbutils").glob("*.class")}
 
     good = jar("99.0.0")
+    with zipfile.ZipFile(good) as z:  # Between two files, the damage would only show in the fingerprint.
+        inside = max(z.infolist(), key=lambda i: i.compress_size).header_offset + 2_000
 
     def broken(name, data):
         (files / name).write_bytes(data)
@@ -487,13 +465,13 @@ def patch():
     cases = [
         (broken("text.jar", b"hello"), "isn't a jar file"),
         (broken("empty.jar", b""), "isn't a jar file"),
-        (broken("cut.jar", good.read_bytes()[:40_000]), "damaged"),
-        (broken("flipped.jar", good.read_bytes()[:30_000] + b"\0" * 50 + good.read_bytes()[30_050:]), "damaged"),
+        (broken("cut.jar", good.read_bytes()[:inside]), "damaged"),
+        (broken("flipped.jar", good.read_bytes()[:inside] + b"\0" * 50 + good.read_bytes()[inside + 50:]), "damaged"),
         (broken("big.jar", b"PK" * (5 << 20)), "too big"),
         (jar("99.1.0", change={"zeros": bytes(40 << 20)}), "too big"),  # small on disk
-        (jar("99.1.1", about=lambda t: t.replace('modId="mbutils"', 'modId="jei"')), "another mod"),
-        (jar("99.1.2", about=lambda t: t.replace("[26.4]", "[26.5]")), "another Minecraft"),
-        (jar("99.1.3", about=lambda t: t.replace("[[mods]]", "[[mods")), "damaged"),
+        (jar("99.1.1", edit=lambda t: t.replace('"id": "mbutils"', '"id": "jei"')), "another mod"),
+        (jar("99.1.2", edit=lambda t: t.replace('"minecraft": "26.4"', '"minecraft": ["26.5", "~26.6"]')), "another Minecraft"),
+        (jar("99.1.3", edit=lambda t: t.replace("{", "", 1)), "damaged"),
         (jar("99.1.4", change={"mbutils/App.class": None}), "incomplete"),
         (jar("0.1.0"), "older than"),
         (jar(number), "already running"),
@@ -504,6 +482,9 @@ def patch():
         (jar("99.3.2", change=variant("App.java", "        link = Modules", '        if (true) throw new IllegalStateException("test");\n        link = Modules')), "didn't start"),
         (jar("99.3.3", change=variant("App.java", "NEEDS = MbUtils.HOST", "NEEDS = MbUtils.HOST + 1")), "needs a restart"),
     ]
+    with zipfile.ZipFile(files / "neoforge.jar", "w") as z:
+        z.writestr("META-INF/neoforge.mods.toml", 'modId="mbutils"')
+    cases.append((files / "neoforge.jar", "isn't a Fabric mod"))
     tampered = files / "tampered.jar"
     tampered.write_bytes(good.read_bytes() + b"x")
     cases.append((tampered, "isn't the 99.0.0 from our GitHub page"))
@@ -519,7 +500,7 @@ def patch():
         return r
 
     def use(path):
-        (ROOT / "run/patch-file.txt").write_text(str(path), "utf-8")
+        (RUN / "patch-file.txt").write_text(str(path), "utf-8")
         run("PatchOpen")
         return result()
 
@@ -565,8 +546,30 @@ def gold():
     print("ok: this mod's messages are gold, also after the resource packs are loaded again")
 
 
-failures()
-queue()
-patch()
-gold()
-print("ALL OK")
+def hooks():
+    """What the mod hears from the game, and what Fabric has no event for."""
+    r = probe("tools/selftest/Hooks.java")
+    live("reload")
+    assert r.splitlines() == [
+        "screen: open init init init",  # opened, widgets made anew, resized
+        "input: key key unused game-key char mouse click scroll screen got kkcms",  # it uses the first key and not the second
+        "canceled: key key char mouse click scroll open screen got nothing, still open true",
+        "replaced: open init ChatScreen old got x",
+        "back to the game: ",
+        "creative: hit",
+        "held for 4 ticks: hit hit hit hit",
+        "startAttack: interact hit",
+        "startUseItem: interact interact",  # once for each hand
+        "pickBlockOrEntity: interact",
+    ], r
+    print("ok: every hook into the game reports once, and canceling works")
+
+
+HALVES = [[hooks, modules, hidden_players, enchants, leaderboard, guild, chat, failures, queue],
+          [map_finder, backpack, mines, npcs, collectibles, singles, looks, stats, discord, patch, gold]]
+wanted = sys.argv[1:] or ["1", "2"]
+for half, tests in enumerate(HALVES, 1):
+    for test in tests:
+        if str(half) in wanted or test.__name__ in wanted:
+            test()
+print("OK:", *wanted)

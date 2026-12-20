@@ -2,27 +2,41 @@ package mbutils.modules;
 
 import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import mbutils.MbUtils;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.pipeline.variant.ItemRenderPipelineVariant;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
-import net.neoforged.neoforge.client.model.quad.BakedColors;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.item.ItemStack;
+import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
-/** The shaders that coat a pickaxe. They keep its shape and the light and dark of its texture, and replace the rest. */
-final class Coat {
+/**
+ * The shaders that coat a pickaxe. They keep its shape and the light and dark of its texture, and replace the rest.
+ * Drawn here and not by the game: its own faces only have one color for all four corners, and the shader needs one each.
+ */
+final class Coat implements SpecialModelRenderer<List<Coat.Part>> {
+    static final Coat INSTANCE = new Coat();
+
     private static final Identifier SHADER = Identifier.fromNamespaceAndPath("mbutils", "pickaxe");
     private static final String VERTEX = """
             #version 330
@@ -229,15 +243,18 @@ final class Coat {
 
     private record Kind(Look.Coating coating, Identifier atlas) {}
 
+    /** All faces with the same shader and texture. Places: where each corner is on the model, as colors for the shader. */
+    record Part(RenderType type, List<BakedQuad> quads, int[] places) {}
+
     /** A coating that doesn't work here is in there as null. */
     private static final Map<Kind, RenderType> types = new HashMap<>();
-    private static final Map<Look.Coating, Map<ItemQuads, ItemQuads>> dressed = new HashMap<>();
+    private static final Map<Look.Coating, Map<ItemQuads, List<Part>>> dressed = new HashMap<>();
     private static PipelineCache compiledFor;
 
     private Coat() {}
 
     /** The same shape with the coating on. Null: not possible here, leave it as it is. */
-    static ItemQuads dress(ItemQuads quads, Look.Coating coating) {
+    static List<Part> dress(ItemQuads quads, Look.Coating coating) {
         PipelineCache cache = Shaders.cache();
         if (cache == null) return null;
         if (cache != compiledFor) {
@@ -245,25 +262,49 @@ final class Coat {
             types.clear();
             dressed.clear();
         }
-        Map<ItemQuads, ItemQuads> known = dressed.computeIfAbsent(coating, c -> new IdentityHashMap<>());
-        ItemQuads mine = known.get(quads);
+        Map<ItemQuads, List<Part>> known = dressed.computeIfAbsent(coating, c -> new IdentityHashMap<>());
+        List<Part> mine = known.get(quads);
         if (mine != null) return mine;
-        List<BakedQuad> all = new ArrayList<>(quads.all().size());
+        Map<RenderType, List<BakedQuad>> sorted = new LinkedHashMap<>();
         for (BakedQuad q : quads.all()) {
             RenderType type = type(new Kind(coating, q.materialInfo().sprite().atlasLocation()));
             if (type == null) return null;
-            all.add(dress(q, type));
+            sorted.computeIfAbsent(type, t -> new ArrayList<>()).add(q);
+        }
+        mine = new ArrayList<>();
+        for (var e : sorted.entrySet()) {
+            int[] places = new int[e.getValue().size() * 4];
+            for (int i = 0; i < places.length; i++) places[i] = place(e.getValue().get(i / 4).position(i % 4));
+            mine.add(new Part(e.getKey(), e.getValue(), places));
         }
         if (known.size() > 100) known.clear(); // A pickaxe whose shape is made anew every time would fill it up.
-        known.put(quads, mine = new ItemQuads(all, all, List.of()));
+        known.put(quads, mine);
         return mine;
     }
 
-    private static BakedQuad dress(BakedQuad q, RenderType type) {
-        var m = q.materialInfo();
-        var material = new BakedQuad.MaterialInfo(m.sprite(), m.layer(), type, type, type, -1, m.shadeDirectionOverride(), m.lightEmission(), m.ambientOcclusion());
-        return new BakedQuad(q.position0(), q.position1(), q.position2(), q.position3(), q.packedUV0(), q.packedUV1(), q.packedUV2(), q.packedUV3(), q.direction(), material,
-                q.bakedNormals(), BakedColors.of(place(q.position0()), place(q.position1()), place(q.position2()), place(q.position3())));
+    @Override
+    public void submit(List<Part> parts, PoseStack pose, SubmitNodeCollector collector, int light, int overlay, boolean foil, int outline) {
+        for (Part part : parts) collector.submitCustomGeometry(pose, part.type, (p, to) -> draw(part, p, to, light, overlay));
+    }
+
+    private static void draw(Part part, PoseStack.Pose pose, VertexConsumer to, int light, int overlay) {
+        Vector3f at = new Vector3f(), normal = new Vector3f();
+        for (int i = 0; i < part.places.length; i++) {
+            BakedQuad q = part.quads.get(i / 4);
+            if (i % 4 == 0) pose.transformNormal(q.direction().getUnitVec3f(), normal);
+            pose.pose().transformPosition(q.position(i % 4), at);
+            long uv = q.packedUV(i % 4);
+            to.addVertex(at.x, at.y, at.z, part.places[i], UVPair.unpackU(uv), UVPair.unpackV(uv), overlay, LightCoordsUtil.lightCoordsWithEmission(light, q.materialInfo().lightEmission()), normal.x, normal.y, normal.z);
+        }
+    }
+
+    /** The layer still has its own. */
+    @Override
+    public void getExtents(Consumer<Vector3fc> output) {}
+
+    @Override
+    public List<Part> extractArgument(ItemStack item) {
+        return null;
     }
 
     /** A place on the model as a color, for the shader. Models can reach from -1 to 2 blocks. */
@@ -280,7 +321,7 @@ final class Coat {
         RenderType type = null;
         try {
             String name = "pickaxe_" + kind.coating.name().toLowerCase(Locale.ROOT);
-            RenderPipeline pipeline = RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.CUTOUT, null)).toBuilder()
+            RenderPipeline pipeline = Shaders.copy(RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.CUTOUT, null)))
                     .withLocation(Identifier.fromNamespaceAndPath("mbutils", name)).withVertexShader(SHADER).withFragmentShader(SHADER).withShaderDefine("COATING", kind.coating.ordinal()).build();
             if (Shaders.compile(compiledFor, pipeline, RenderPassLayouts.COLOR_DEPTH.subpass(0), Map.of(SHADER, VERTEX), Map.of(SHADER, FRAGMENT)))
                 type = RenderType.create("mbutils_" + name, RenderSetup.nonOitBuilder(pipeline).withTexture("Sampler0", kind.atlas).useLightmap().useOverlay().createRenderSetup());

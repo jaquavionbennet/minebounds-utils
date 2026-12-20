@@ -106,7 +106,7 @@ final class Gold {
     }
 
     private static boolean compile(PipelineCache cache, GuiPipeline normal, String name) {
-        RenderPipeline pipeline = normal.pipeline().toBuilder().withLocation(Identifier.fromNamespaceAndPath("mbutils", name)).withFragmentShader(SHADER).build();
+        RenderPipeline pipeline = Shaders.copy(normal.pipeline()).withLocation(Identifier.fromNamespaceAndPath("mbutils", name)).withFragmentShader(SHADER).build();
         if (!Shaders.compile(cache, pipeline, RenderPassLayouts.COLOR_ONLY.subpass(0), Map.of(), Map.of(SHADER, FRAGMENT))) return false;
         pipelines.put(normal, GuiPipeline.of(() -> pipeline));
         return true;

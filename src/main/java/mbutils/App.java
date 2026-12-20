@@ -1,13 +1,13 @@
 package mbutils;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import mbutils.event.ClientChatReceivedEvent;
+import mbutils.event.ClientPlayerNetworkEvent;
+import mbutils.event.ClientTickEvent;
+import mbutils.event.InputEvent;
+import mbutils.event.ScreenEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /** Where everything that can be replaced starts. */
 public final class App {

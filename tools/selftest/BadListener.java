@@ -1,6 +1,6 @@
 import mbutils.MbUtils;
 import net.minecraft.client.Minecraft;
-import net.neoforged.neoforge.client.event.RenderHudEvent;
+import mbutils.event.RenderHudEvent;
 
 /** A display that fails like one whose class is missing. Returns how often it has run so far. */
 public class BadListener {

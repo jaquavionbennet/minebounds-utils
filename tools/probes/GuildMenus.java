@@ -7,7 +7,7 @@ import net.minecraft.client.gui.screens.dialog.*;
 import net.minecraft.network.chat.*;
 import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.body.*;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import mbutils.event.ClientTickEvent;
 
 /** Looks through the server's leaderboard pages once the player stands still with nothing open, and saves them to mbutils/watch/. Only clicks buttons that turn pages. */
 public class GuildMenus {

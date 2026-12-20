@@ -23,7 +23,8 @@ public class PickaxeLook {
     }
     static ItemQuads quads(ItemStackRenderState s) throws Exception { return (ItemQuads) get(ItemStackRenderState.LayerRenderState.class, ((Object[]) get(ItemStackRenderState.class, s, "layers"))[0], "quads"); }
     static String look(ItemStackRenderState s) throws Exception {
-        String type = quads(s).all().getFirst().materialInfo().itemRenderType().toString();
+        Object coat = get(ItemStackRenderState.LayerRenderState.class, ((Object[]) get(ItemStackRenderState.class, s, "layers"))[0], "argumentForSpecialRendering");
+        String type = coat == null ? quads(s).all().getFirst().materialInfo().itemRenderType().toString() : ((java.util.List<?>) coat).getFirst().toString();
         int at = type.indexOf("mbutils_pickaxe_");
         return (at < 0 ? "plain" : type.substring(at + 16).split("[^a-z]")[0]) + " " + get(ItemStackRenderState.class, s, "activeLayerCount");
     }

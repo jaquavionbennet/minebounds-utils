@@ -8,16 +8,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import mbutils.event.ClientChatEvent;
+import mbutils.event.ClientChatReceivedEvent;
+import mbutils.event.ClientTickEvent;
+import mbutils.event.Event;
+import mbutils.event.ExtractLevelRenderStateEvent;
+import mbutils.event.ItemTooltipEvent;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.Event;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 
 /**
@@ -25,9 +34,8 @@ import org.slf4j.Logger;
  * by {@link Patch} with a newer release, and by tools/live.py. The replacement has its own copy of every other class here,
  * so it can only use what's public in this one.
  */
-@Mod(value = "mbutils", dist = Dist.CLIENT)
-public final class MbUtils {
-    /** Raise this when something public here changes, or a release needs new assets or key mappings. Such a release can't be patched in. */
+public final class MbUtils implements ClientModInitializer {
+    /** Raise this when something public here or in mbutils.event changes, or a mixin, or a release needs new assets or key mappings. Such a release can't be patched in. */
     public static final int HOST = 1;
     public static final Logger LOG = LogUtils.getLogger();
     /** Set only by the Gradle dev client. */
@@ -38,23 +46,40 @@ public final class MbUtils {
 
     private record Listener<E extends Event>(Class<E> type, Consumer<E> run) {
         void add() {
-            NeoForge.EVENT_BUS.addListener(type, run);
+            BUS.computeIfAbsent(type, t -> new CopyOnWriteArrayList<>()).add(this);
         }
 
         void remove() {
-            NeoForge.EVENT_BUS.unregister(run);
+            BUS.get(type).remove(this);
         }
     }
 
+    /** Fabric's events can't be unregistered, so each is registered once, and what listens is kept here. */
+    private static final Map<Class<?>, List<Listener<?>>> BUS = new ConcurrentHashMap<>();
     private static List<Listener<?>> listeners = new ArrayList<>();
     private static ClassLoader code = MbUtils.class.getClassLoader();
     private static String installed, running;
 
-    public MbUtils(IEventBus modBus, ModContainer mod) {
-        installed = running = mod.getModInfo().getVersion().toString();
-        modBus.addListener(RegisterKeyMappingsEvent.class, e -> e.register(MENU));
-        // Minecraft.getInstance() is still null in this constructor.
-        modBus.addListener(FMLClientSetupEvent.class, e -> e.enqueueWork(App::start));
+    @Override
+    public void onInitializeClient() {
+        installed = running = FabricLoader.getInstance().getModContainer("mbutils").orElseThrow().getMetadata().getVersion().getFriendlyString();
+        KeyMappingHelper.registerKeyMapping(MENU);
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> App.start());
+        // Fabric has no event for the rest, see mbutils.mixin.
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> post(new ClientTickEvent.Post()));
+        LevelExtractionEvents.END_EXTRACTION.register(c -> post(new ExtractLevelRenderStateEvent(c.levelState(), c.camera())));
+        ItemTooltipCallback.EVENT.register((item, context, flag, lines) -> post(new ItemTooltipEvent(item, lines)));
+        ClientReceiveMessageEvents.GAME.register((text, overlay) -> post(new ClientChatReceivedEvent.System(text, overlay)));
+        ClientReceiveMessageEvents.CHAT.register((text, signed, sender, type, time) -> {
+            if (signed == null) return; // Not from a player.
+            boolean secure = Minecraft.getInstance().options.onlyShowSecureChat().get();
+            post(new ClientChatReceivedEvent.Player(!signed.filterMask().isEmpty() ? text : (secure ? signed.removeUnsignedContent() : signed).decoratedContent()));
+        });
+        ClientSendMessageEvents.ALLOW_CHAT.register(text -> {
+            var e = new ClientChatEvent(text);
+            post(e);
+            return !e.isCanceled();
+        });
     }
 
     /** The version in the mods folder. */
@@ -73,23 +98,29 @@ public final class MbUtils {
 
     /** Use this for every event, so that a replacement can take the listener away. One that fails is removed instead of crashing the game. */
     public static <E extends Event> void listen(Class<E> type, Consumer<E> run) {
-        List<Listener<?>> owner = listeners;
-        Object[] self = new Object[1];
-        Listener<E> l = new Listener<>(type, e -> {
-            try {
-                run.accept(e);
-            } catch (Exception | LinkageError x) {
-                LOG.error("A listener for {} failed and was removed", type.getName(), x);
-                ((Listener<?>) self[0]).remove();
-                owner.remove(self[0]);
-            }
-        });
-        self[0] = l;
-        owner.add(l);
+        Listener<E> l = new Listener<>(type, run);
+        listeners.add(l);
         l.add();
     }
 
-    /** Replaces everything but this class. If the new code doesn't start, the old carries on as if nothing happened. Render thread only. */
+    /** Only for this class and the mixins. */
+    @SuppressWarnings("unchecked")
+    public static <E extends Event> void post(E event) {
+        List<Listener<?>> to = BUS.get(event.getClass());
+        if (to == null) return;
+        for (Listener<?> l : to) {
+            try {
+                ((Consumer<E>) l.run).accept(event);
+            } catch (Exception | LinkageError x) {
+                LOG.error("A listener for {} failed and was removed", l.type.getName(), x);
+                l.remove();
+                listeners.remove(l);
+            }
+            if (event.isCanceled()) return;
+        }
+    }
+
+    /** Replaces everything but this class, the events and the mixins. If the new code doesn't start, the old carries on as if nothing happened. Render thread only. */
     public static void replace(Code next, String version) throws Exception {
         Class<?> app = Class.forName("mbutils.App", true, next);
         if (app.getField("NEEDS").getInt(null) > HOST) throw new NeedsRestart();
@@ -140,7 +171,7 @@ public final class MbUtils {
         }
 
         private static boolean stays(String name) {
-            return name.equals("mbutils.MbUtils") || name.startsWith("mbutils.MbUtils$");
+            return name.equals("mbutils.MbUtils") || name.startsWith("mbutils.MbUtils$") || name.startsWith("mbutils.event.") || name.startsWith("mbutils.mixin.");
         }
 
         @Override

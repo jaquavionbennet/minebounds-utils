@@ -2,8 +2,7 @@ import java.nio.file.*;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.BossEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import mbutils.event.ClientTickEvent;
 
 /** Logs new HUD popup lines and changes in the overlay's count to mbutils/popups.log. Run again to stop. */
 public class PopupWatch {
@@ -14,7 +13,7 @@ public class PopupWatch {
         String id = "" + System.nanoTime();
         System.setProperty("mbutils.popups", id);
         Path out = mc.gameDirectory.toPath().resolve("mbutils/popups.log");
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
+        mbutils.MbUtils.listen(ClientTickEvent.Post.class, e -> {
             if (!id.equals(System.getProperty("mbutils.popups"))) return;
             try {
                 var f = net.minecraft.client.gui.components.BossHealthOverlay.class.getDeclaredField("events"); f.setAccessible(true);

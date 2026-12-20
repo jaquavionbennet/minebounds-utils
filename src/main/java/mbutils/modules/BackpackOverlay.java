@@ -12,22 +12,21 @@ import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.PlayerInteractEvent;
+import mbutils.event.RenderHudEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.event.RenderHudEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * The backpack's contents beside the hotbar. The server only sends them while the backpack is open, so in between they
@@ -90,8 +89,11 @@ public final class BackpackOverlay extends Module {
     private final Map<String, Boolean> drops = new HashMap<>(Map.of("ʙʟᴀꜱᴛ", false, "ꜱᴄʜᴏʟᴀʀ", false));
     /** Blocks each area enchant mined since the backpack was last seen. */
     private final Map<String, Map<Item, Integer>> mined = new HashMap<>();
-    private BlockState[] area;
+    /** Around the player a tick ago, and the one before that to use again. */
+    private BlockState[] area, spare = new BlockState[SIZE * SIZE * SIZE];
     private BlockPos areaCentre;
+    /** What has been read of it. */
+    private int hud = -1;
 
     public BackpackOverlay() {
         super("Backpack overlay", "Shows what's in your backpack beside the hotbar. The barrier is the space left.", false);
@@ -249,25 +251,31 @@ public final class BackpackOverlay extends Module {
             return;
         }
         BlockPos c = mc.player.blockPosition();
-        BlockState[] now = new BlockState[SIZE * SIZE * SIZE];
+        BlockState[] now = spare;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        LevelChunk chunk = null;
         for (int i = 0; i < now.length; i++) {
-            BlockPos p = c.offset(i % SIZE - AREA, i / SIZE % SIZE - AREA, i / SIZE / SIZE - AREA);
-            now[i] = mc.level.getBlockState(p);
+            p.setWithOffset(c, i % SIZE - AREA, i / SIZE % SIZE - AREA, i / SIZE / SIZE - AREA);
+            if (chunk == null || chunk.getPos().x() != p.getX() >> 4 || chunk.getPos().z() != p.getZ() >> 4) chunk = mc.level.getChunkAt(p);
+            now[i] = chunk.getBlockState(p);
             if (area == null || !now[i].isAir()) continue;
             int x = p.getX() - areaCentre.getX() + AREA, y = p.getY() - areaCentre.getY() + AREA, z = p.getZ() - areaCentre.getZ() + AREA;
             if (x < 0 || y < 0 || z < 0 || x >= SIZE || y >= SIZE || z >= SIZE) continue;
             BlockState was = area[x + SIZE * (y + SIZE * z)];
-            if (!was.isAir() && !p.equals(aim) && mine.stream().noneMatch(b -> b.pos.equals(p))) others.add(new Broken(p, was, tick));
+            if (!was.isAir() && !p.equals(aim) && mine.stream().noneMatch(b -> b.pos.equals(p))) others.add(new Broken(p.immutable(), was, tick));
         }
+        spare = area == null ? new BlockState[now.length] : area;
         area = now;
         areaCentre = c;
     }
 
     /** New enchant lines on the HUD, which is text in boss bars. A line stays up for a few seconds. */
     private void readPopups() {
+        if (hud == Hud.version()) return;
+        hud = Hud.version();
         Map<String, Integer> now = new HashMap<>(), totals = new HashMap<>();
-        for (BossEvent bar : bars()) {
-            Matcher m = POPUP.matcher(bar.getName().getString());
+        for (Component bar : Hud.names()) {
+            Matcher m = POPUP.matcher(bar.getString());
             while (m.find()) {
                 if (m.group(6) != null) {
                     // One line that counts up for as long as it's shown.
@@ -290,17 +298,6 @@ public final class BackpackOverlay extends Module {
     /** "Coal Block" is minecraft:coal_block. */
     private static Item item(String shown) {
         return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(shown.strip().toLowerCase(java.util.Locale.ROOT).replace(' ', '_').replace("'", "")));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Iterable<? extends BossEvent> bars() {
-        try {
-            var f = BossHealthOverlay.class.getDeclaredField("events");
-            f.setAccessible(true);
-            return ((Map<?, ? extends BossEvent>) f.get(mc.gui.hud.getBossOverlay())).values();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private void draw(GuiGraphicsExtractor g) {

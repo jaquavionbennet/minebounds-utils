@@ -1,7 +1,7 @@
 package mbutils;
 
-import com.electronwill.nightconfig.core.Config;
-import com.electronwill.nightconfig.toml.TomlParser;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.ByteArrayInputStream;
@@ -22,12 +22,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import net.minecraft.SharedConstants;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.Version;
+import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import org.apache.maven.artifact.versioning.ComparableVersion;
-import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
-import org.apache.maven.artifact.versioning.VersionRange;
 import org.lwjgl.sdl.SDLDialog;
 import org.lwjgl.sdl.SDL_DialogFileCallback;
 import org.lwjgl.sdl.SDL_DialogFileFilter;
@@ -136,10 +135,10 @@ final class Patch {
         if (jar.length > MAX_FILE) throw new Refused("That file is too big to be MineBounds Utils.");
 
         Map<String, byte[]> entries = unpack(jar);
-        byte[] about = entries.get("META-INF/neoforge.mods.toml");
-        if (about == null) throw new Refused("That isn't a NeoForge mod.");
+        byte[] about = entries.get("fabric.mod.json");
+        if (about == null) throw new Refused("That isn't a Fabric mod.");
         String version = version(new String(about, StandardCharsets.UTF_8));
-        int newer = new ComparableVersion(version).compareTo(new ComparableVersion(MbUtils.running()));
+        int newer = Version.parse(version).compareTo(Version.parse(MbUtils.running()));
         if (newer == 0) throw new Refused("You're already running " + version + ".");
         if (newer < 0) throw new Refused(version + " is older than the " + MbUtils.running() + " you're running.");
         if (!entries.containsKey("mbutils/App.class")) throw new Refused("That file is incomplete.");
@@ -170,17 +169,17 @@ final class Patch {
     }
 
     /** The version, if this is MineBounds Utils for this version of Minecraft. */
-    private static String version(String toml) throws Refused {
+    private static String version(String json) throws Refused {
         try {
-            Config about = new TomlParser().parse(toml);
-            Config mod = about.<List<Config>>get("mods").getFirst();
-            if (!"mbutils".equals(mod.get("modId"))) throw new Refused("That's another mod, not MineBounds Utils.");
-            for (Config d : about.<List<Config>>get("dependencies.mbutils")) {
-                String game = SharedConstants.getCurrentVersion().id();
-                if ("minecraft".equals(d.get("modId")) && !VersionRange.createFromVersionSpec(d.get("versionRange")).containsVersion(new DefaultArtifactVersion(game)))
-                    throw new Refused("That version is for another Minecraft, not " + game + ".");
-            }
-            String version = mod.get("version");
+            JsonObject mod = JsonParser.parseString(json).getAsJsonObject();
+            if (!"mbutils".equals(mod.get("id").getAsString())) throw new Refused("That's another mod, not MineBounds Utils.");
+            Version game = FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getMetadata().getVersion();
+            boolean fits = false;
+            // One range, or a list of which one has to fit.
+            JsonElement wanted = mod.getAsJsonObject("depends").get("minecraft");
+            for (JsonElement range : wanted instanceof JsonArray all ? all : List.of(wanted)) fits |= VersionPredicate.parse(range.getAsString()).test(game);
+            if (!fits) throw new Refused("That version is for another Minecraft, not " + game.getFriendlyString() + ".");
+            String version = mod.get("version").getAsString();
             if (version.matches("\\d{1,4}(\\.\\d{1,4}){1,3}")) return version;
         } catch (Refused e) {
             throw e;

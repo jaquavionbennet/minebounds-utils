@@ -14,13 +14,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.InputEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Interaction;
@@ -28,17 +31,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.InputEvent;
 
 /**
  * A rainbow box around every collectible the player hasn't claimed. Walls hide the boxes like they hide the collectibles: finding
  * them is the game. The server doesn't say what one gives, so that's worked out from what changes right after.
  */
 public final class Collectibles extends Module {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-collectibles.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-collectibles.json");
     private static final String FOUND = "Found a new collectible.", AGAIN = "You have already claimed this collectible.", LABEL = "ᴄʟᴀɪᴍᴇᴅ";
     private static final int RANGE = 96, PARTS = 4, REWARD_TICKS = 20, EARLIER = 5, LABEL_RANGE = 5, OTHERS_RANGE = 6, LABEL_TICKS = 20, BARE_TICKS = 60, ANSWER_TICKS = 20, JOINED_TICKS = 200, AIMED_TICKS = 40;
+
+    private static final Pattern GAIN = Pattern.compile("\\+[\\d,.]+[KMB]? (XP|Shards?|Gems?)");
 
     record Found(String name, Vec3 at) {
         String key() {
@@ -47,7 +50,14 @@ public final class Collectibles extends Module {
     }
 
     /** What the player owns, for comparing. Balances are in the HUD's own words, like 36.4K. */
-    private record Owned(String gems, String shards, Map<String, Integer> items, Set<String> lines) {}
+    private record Owned(String gems, String shards, Component[] names, int[] counts, Set<String> lines) {
+        /** Noted every tick, but only needed after a claim. */
+        Map<String, Integer> items() {
+            Map<String, Integer> items = new HashMap<>();
+            for (int i = 0; i < names.length; i++) if (names[i] != null) items.merge(AutoUpgrade.visible(names[i].getString()).strip(), counts[i], Integer::sum);
+            return items;
+        }
+    }
 
     /** True: definitely claimed, never gets a box again. False: guessed by a version before 0.7.1, and forgotten if its label turns out to be missing. */
     static Map<String, Boolean> claimed = new HashMap<>();
@@ -86,10 +96,11 @@ public final class Collectibles extends Module {
     @Override
     public void onTick() {
         all = new ArrayList<>();
-        List<Vec3> boxes = new ArrayList<>(), labels = new ArrayList<>();
+        List<Vec3> boxes = new ArrayList<>();
+        List<Display.TextDisplay> labels = new ArrayList<>();
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof Interaction) boxes.add(e.position());
-            else if (e instanceof Display.TextDisplay t && t.textRenderState() != null && t.textRenderState().text().getString().equals(LABEL)) labels.add(e.position());
+            else if (e instanceof Display.TextDisplay t && t.textRenderState() != null) labels.add(t);
             else if (e instanceof Display.ItemDisplay d && d.itemRenderState() != null) {
                 ItemStack item = d.itemRenderState().itemStack();
                 // Other furniture has a model of its own, and no name that was given to it.
@@ -102,7 +113,7 @@ public final class Collectibles extends Module {
         if (waiting > 0) waiting--;
         else aim();
         boolean news = false;
-        for (Found f : all) news |= label(f, labels.stream().anyMatch(l -> near(l, f.at)));
+        for (Found f : all) news |= label(f, labels.stream().anyMatch(l -> near(l.position(), f.at) && l.textRenderState().text().getString().equals(LABEL)));
         if (news) save();
         Vec3 eye = mc.player.getEyePosition();
         all.sort((a, b) -> Double.compare(a.at.distanceToSqr(eye), b.at.distanceToSqr(eye)));
@@ -187,12 +198,25 @@ public final class Collectibles extends Module {
         left = REWARD_TICKS;
     }
 
+    private static Set<String> shown = Set.of();
+    private static int hud = -1;
+
     private static Owned owned() {
-        Map<String, Integer> items = new HashMap<>();
-        for (ItemStack i : mc.player.getInventory()) if (!i.isEmpty()) items.merge(AutoUpgrade.visible(i.getHoverName().getString()).strip(), i.getCount(), Integer::sum);
-        Set<String> lines = new LinkedHashSet<>();
-        for (BossEvent bar : BuildStats.bars()) for (String s : BuildStats.texts(bar)) if (s.matches("\\+[\\d,.]+[KMB]? (XP|Shards?|Gems?)")) lines.add(s);
-        return new Owned(AutoUpgrade.shown(0), AutoUpgrade.shown(1), items, lines);
+        var inventory = mc.player.getInventory();
+        Component[] names = new Component[inventory.getContainerSize()];
+        int[] counts = new int[names.length];
+        for (int i = 0; i < names.length; i++) {
+            ItemStack s = inventory.getItem(i);
+            if (s.isEmpty()) continue;
+            names[i] = s.getHoverName();
+            counts[i] = s.getCount();
+        }
+        if (hud != Hud.version()) {
+            hud = Hud.version();
+            shown = new LinkedHashSet<>();
+            for (List<String> bar : Hud.texts()) for (String s : bar) if (GAIN.matcher(s).matches()) shown.add(s);
+        }
+        return new Owned(AutoUpgrade.shown(0), AutoUpgrade.shown(1), names, counts, shown);
     }
 
     private void tell() {
@@ -200,8 +224,9 @@ public final class Collectibles extends Module {
         Owned now = owned();
         List<String> got = new ArrayList<>(lines);
         boolean hidden = more(got, before.gems, now.gems, "Gem") | more(got, before.shards, now.shards, "Shard");
-        now.items.forEach((item, n) -> {
-            int more = n - before.items.getOrDefault(item, 0);
+        Map<String, Integer> had = before.items();
+        now.items().forEach((item, n) -> {
+            int more = n - had.getOrDefault(item, 0);
             if (more > 0) got.add(more + "x " + item);
         });
         Modules.say(name + " claimed: " + (!got.isEmpty() ? String.join(", ", got) + "." : hidden ? "less than your rounded balance can show." : "no reward showed up on your screen."));

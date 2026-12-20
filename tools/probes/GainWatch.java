@@ -3,9 +3,7 @@ import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.BossEvent;
-import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import mbutils.event.*;
 
 /** Logs every change of the HUD's text, each own block break and each system chat line, with the game tick, to mbutils/gains.log. Run again to stop. */
 public class GainWatch {
@@ -19,9 +17,9 @@ public class GainWatch {
         System.setProperty("mbutils.gains", id);
         Path out = mc.gameDirectory.toPath().resolve("mbutils/gains.log");
         StringBuilder log = new StringBuilder();
-        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, e -> { var s = mc.level.getBlockState(e.getPos()); if (!s.isAir()) { aim = e.getPos().immutable(); was = s; } });
-        NeoForge.EVENT_BUS.addListener(ClientChatReceivedEvent.System.class, e -> { String s = e.getMessage().getString(); if (id.equals(System.getProperty("mbutils.gains")) && s.matches("(?s).*(Sold|\\+\\d|[Rr]eceived|[Ee]arned|[Ff]ound|[Bb]oost).*")) log.append(tick).append(" CHAT ").append(s.replace('\n', '/')).append('\n'); });
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
+        mbutils.MbUtils.listen(PlayerInteractEvent.LeftClickBlock.class, e -> { var s = mc.level.getBlockState(e.getPos()); if (!s.isAir()) { aim = e.getPos().immutable(); was = s; } });
+        mbutils.MbUtils.listen(ClientChatReceivedEvent.System.class, e -> { String s = e.getMessage().getString(); if (id.equals(System.getProperty("mbutils.gains")) && s.matches("(?s).*(Sold|\\+\\d|[Rr]eceived|[Ee]arned|[Ff]ound|[Bb]oost).*")) log.append(tick).append(" CHAT ").append(s.replace('\n', '/')).append('\n'); });
+        mbutils.MbUtils.listen(ClientTickEvent.Post.class, e -> {
             if (!id.equals(System.getProperty("mbutils.gains")) || mc.level == null) return;
             tick++;
             try {

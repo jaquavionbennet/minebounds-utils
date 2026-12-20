@@ -16,6 +16,8 @@ import java.util.TreeSet;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ScreenEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -33,8 +35,6 @@ import net.minecraft.server.dialog.Dialog;
 import net.minecraft.server.dialog.body.ItemBody;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /**
  * Any number of named sets of pickaxe enchants, left of the server's enchant menu. Putting one on takes the steps a
@@ -43,7 +43,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
  * chosen for Turbo: it's put on when Turbo starts, and what was on before comes back when it ends.
  */
 public final class EnchantPresets extends Module {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-presets.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-presets.json");
     private static final long ANSWER_MS = 3_000;
     /** More than any swap takes: 8 slots, 2 steps to empty and 2 to fill each. */
     private static final int MAX_STEPS = 40, MAX_FAILURES = 3;

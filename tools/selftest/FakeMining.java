@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import java.lang.reflect.Field;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -11,8 +12,6 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** Mines six blocks with an enchanted pickaxe while the HUD shows gains the way MineBounds does, sells, and lets the report go out. */
 public class FakeMining {
@@ -51,7 +50,7 @@ public class FakeMining {
         });
         Object settings = get(m, "settings");
         Field share = settings.getClass().getDeclaredField("share"); share.setAccessible(true); share.setBoolean(settings, true);
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             try {
                 int t = tick++;
                 if (t >= 20 && t < 80 && t % 10 == 0) mc.gameMode.startDestroyBlock(at.offset((t / 10 - 2) % 3, (t / 10 - 2) / 3, 0), Direction.UP);

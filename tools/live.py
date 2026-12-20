@@ -12,6 +12,7 @@ import glob, json, os, subprocess, sys, tempfile, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+RUN = ROOT / os.environ.get("MBUTILS_RUN", "run")
 sys.stdout.reconfigure(encoding="utf-8")
 
 
@@ -28,7 +29,7 @@ def javac(sources, out):
 
 
 def call(dev, path, body=""):
-    link = json.loads(((ROOT / "run" if dev else ROOT.parent) / "mbutils/link.json").read_text())
+    link = json.loads(((RUN if dev else ROOT.parent) / "mbutils/link.json").read_text())
     req = urllib.request.Request(f"http://127.0.0.1:{link['port']}{path}", body.encode(), {"X-Token": link["token"]})
     try:
         return urllib.request.urlopen(req, timeout=35).read().decode()

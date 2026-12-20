@@ -14,6 +14,9 @@ import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ItemTooltipEvent;
+import mbutils.event.PlayerInteractEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -21,9 +24,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
  * The number of blocks on treasure maps that only show a percentage. The server writes "1,224 / 14,579" on maps with a
@@ -32,7 +32,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * from 0 to 255 red. Only blocks mined by hand move it, not those of Arc.
  */
 public final class TreasureMaps extends Module {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-treasure.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-treasure.json");
     private static final String BAR = "ꥩ";
     private static final Pattern SHORT = Pattern.compile("^ ?(\\d+)% ?(.+?) ?" + BAR);
     /** Enough of the map seen to know its total within about 2%: some 9% of it. */
@@ -56,6 +56,9 @@ public final class TreasureMaps extends Module {
         int n;
     }
 
+    /** What an inventory slot had in it. The server sends a new item for every change, so it needn't be read again before that. */
+    private record Looked(Object lore, Object data, Progress progress) {}
+
     private static final class Saved {
         Map<String, Fit> maps = new TreeMap<>();
         /** The last total measured for each kind of map. */
@@ -64,6 +67,7 @@ public final class TreasureMaps extends Module {
 
     private Saved saved = new Saved();
     private final Map<String, Streak> streaks = new HashMap<>();
+    private final Map<Integer, Looked> looked = new HashMap<>();
     private int mined, tick, aimTick;
     private BlockPos aim;
 
@@ -91,7 +95,11 @@ public final class TreasureMaps extends Module {
         tick++;
         countBreak();
         for (int i = 0; i < mc.player.getInventory().getContainerSize(); i++) {
-            Progress p = read(mc.player.getInventory().getItem(i));
+            ItemStack s = mc.player.getInventory().getItem(i);
+            Object lore = s.is(Items.PAPER) ? s.get(DataComponents.LORE) : null, data = s.get(DataComponents.CUSTOM_DATA);
+            Looked l = looked.get(i);
+            if (l == null || l.lore != lore || l.data != data) looked.put(i, l = new Looked(lore, data, read(s)));
+            Progress p = l.progress;
             if (p != null) sample(p);
         }
     }

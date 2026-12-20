@@ -10,10 +10,10 @@ import java.util.Queue;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.TerrainParticle;
-import net.neoforged.fml.loading.FMLPaths;
 
 /**
  * No crumbs from blocks, mostly for enchants that break a lot of them at once. New particles wait in a list until the next tick;
@@ -21,7 +21,7 @@ import net.neoforged.fml.loading.FMLPaths;
  */
 public final class BlockParticles extends Module {
     /** There while they're off, so that it lasts after a restart. */
-    private static final Path OFF = FMLPaths.CONFIGDIR.get().resolve("mbutils-no-block-particles");
+    private static final Path OFF = FabricLoader.getInstance().getConfigDir().resolve("mbutils-no-block-particles");
     private boolean off = Files.exists(OFF);
 
     public BlockParticles() {

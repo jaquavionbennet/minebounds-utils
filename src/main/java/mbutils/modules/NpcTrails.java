@@ -24,6 +24,8 @@ import java.util.stream.IntStream;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ExtractLevelRenderStateEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -41,8 +43,6 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 
 /**
  * Colored crumbs on the ground from the player to every NPC in the spawn area, along ground you can walk.
@@ -50,7 +50,7 @@ import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
  * NPCs are learned from the labels above them, which the server only sends when they're near.
  */
 public final class NpcTrails extends Module {
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-npcs.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-npcs.json");
     /** The middle of Wardenfall, the town the player spawns in, and how far it reaches. */
     static Vec3 center = new Vec3(21, 116, 283);
     private static final int RADIUS = 160;
@@ -104,6 +104,9 @@ public final class NpcTrails extends Module {
     /** How high and how far aside each name is right now, so that it glides to another place. */
     private final Map<String, Vec3> places = new HashMap<>();
     private long drawnAt;
+    /** Stays the same while the player stands still. */
+    private static List<Tag> circle = List.of();
+    private static Vec3 circledFrom;
 
     public NpcTrails() {
         super("NPC trails", "Colored trails to every NPC in the spawn area, and their names in a circle around you. The key switches between both, only the names, and nothing.", false);
@@ -181,10 +184,15 @@ public final class NpcTrails extends Module {
         long now = System.nanoTime();
         double step = Math.min(1, (now - drawnAt) / 150_000_000.0);
         drawnAt = now;
-        for (Tag t : circle(eye, npcs)) {
-            Vec3 place = places.merge(npcs.get(t.npc).title(), new Vec3(t.aside, t.row * ROW, 0), (was, to) -> was.lerp(to, step));
+        if (!eye.equals(circledFrom)) {
+            circle = circle(eye, npcs);
+            circledFrom = eye;
+        }
+        for (Tag t : circle) {
+            String title = npcs.get(t.npc).title();
+            Vec3 place = places.merge(title, new Vec3(t.aside, t.row * ROW, 0), (was, to) -> was.lerp(to, step));
             double angle = t.angle + place.x;
-            Gizmos.billboardText(npcs.get(t.npc).title(), eye.add(Math.cos(angle) * CIRCLE, ABOVE + place.y, Math.sin(angle) * CIRCLE),
+            Gizmos.billboardText(title, eye.add(Math.cos(angle) * CIRCLE, ABOVE + place.y, Math.sin(angle) * CIRCLE),
                     TextGizmo.Style.forColorAndCentered(0xFF000000 | color(t.npc)).withScale(SCALE)).setAlwaysOnTop();
         }
     }
@@ -197,10 +205,11 @@ public final class NpcTrails extends Module {
             double angle = Math.atan2(n.z - eye.z, n.x - eye.x), width = (mc.font.width(n.title()) * SCALE / 16 + GAP) / CIRCLE;
             for (int j = 0; ; j++) { // 0, then a degree to one side, to the other, 2 degrees...
                 double aside = Math.toRadians(j % 2 == 0 ? j / 2 : -(j + 1) / 2);
-                int row = IntStream.range(0, ROWS).filter(r -> !taken(tags, r, angle + aside, width)).findFirst().orElse(-1);
+                int row = 0;
+                while (row < ROWS && taken(tags, row, angle + aside, width)) row++;
                 // ponytail: past half a turn the circle is full, at about 80 names, and they'd overlap.
-                if (row < 0 && j < 360) continue;
-                tags.add(new Tag(i, angle, width, aside, Math.max(row, 0)));
+                if (row == ROWS && j < 360) continue;
+                tags.add(new Tag(i, angle, width, aside, row % ROWS));
                 break;
             }
         });
@@ -208,7 +217,8 @@ public final class NpcTrails extends Module {
     }
 
     private static boolean taken(List<Tag> tags, int row, double angle, double width) {
-        return tags.stream().anyMatch(t -> t.row == row && Math.abs(Math.IEEEremainder(t.angle + t.aside - angle, 2 * Math.PI)) < (t.width + width) / 2);
+        for (Tag t : tags) if (t.row == row && Math.abs(Math.IEEEremainder(t.angle + t.aside - angle, 2 * Math.PI)) < (t.width + width) / 2) return true;
+        return false;
     }
 
     private void readLabels() {
@@ -239,6 +249,7 @@ public final class NpcTrails extends Module {
 
     /** Keeps the place in the list, and with it the color. */
     private static boolean learn(Npc npc) {
+        circledFrom = null;
         for (int i = 0; i < npcs.size(); i++) {
             Npc o = npcs.get(i);
             if (!o.same(npc)) continue;

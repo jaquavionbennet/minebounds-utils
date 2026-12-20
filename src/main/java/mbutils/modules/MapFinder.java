@@ -14,6 +14,8 @@ import java.util.Map;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.RenderHudEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
@@ -23,8 +25,6 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.RenderHudEvent;
 
 /**
  * A searchable list of everything the player has seen on the server's /worldmap, with directions to the chosen place.
@@ -36,7 +36,7 @@ public final class MapFinder extends Module {
     static final char MINE_A = '\uA8F0';
     /** Blocks per map unit at the default zoom. Other zooms fail the waystone check below and are not recorded. */
     private static final double SCALE = 52 / 3.0;
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-places.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-places.json");
     private static final String[] WAYS = {"ahead", "ahead right", "right", "behind right", "behind", "behind left", "left", "ahead left"};
 
     static final class Place {

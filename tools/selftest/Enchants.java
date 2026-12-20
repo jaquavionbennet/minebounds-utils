@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.nio.file.*;
@@ -144,7 +145,7 @@ public class Enchants implements DialogConnectionAccess {
         System.setProperty("mbutils.enchants", "running");
         command(mc);
         List<String> results = new ArrayList<>();
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             if (mc.gui.screen() instanceof DialogScreen<?>) shown++;
             switch (tick++) {
                 case 0 -> begin(mc, 9000, false, false, true);

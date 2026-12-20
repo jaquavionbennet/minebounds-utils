@@ -21,10 +21,10 @@ import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.Slot;
-import net.neoforged.fml.loading.FMLPaths;
 
 /**
  * "Playing MineBounds" on the player's Discord profile, with their prestige, gems and guild. Talks to the Discord app on
@@ -34,7 +34,7 @@ public final class Discord extends Module {
     /** The application registered with Discord. Its name is the card's title. */
     private static final String APP = System.getProperty("mbutils.discord.app", "1583807644949413980");
     private static final String LINK = "https://github.com/jaquavionbennet/minebounds-utils";
-    private static final Path GUILD = FMLPaths.CONFIGDIR.get().resolve("mbutils-guild.txt");
+    private static final Path GUILD = FabricLoader.getInstance().getConfigDir().resolve("mbutils-guild.txt");
     private static final Pattern CREATED = Pattern.compile("^[^A-Za-z]*Created ([A-Za-z0-9_ ]{3,20})\\. Invite friends with /guild"),
             LEFT = Pattern.compile("^[^A-Za-z:]*(You (have |were |have been )?(left|kicked|removed)\\b[^:]*|[^:]*\\bdisbanded\\b[^:]*)$", Pattern.CASE_INSENSITIVE);
     /** Discord takes 5 updates in 20 seconds. */

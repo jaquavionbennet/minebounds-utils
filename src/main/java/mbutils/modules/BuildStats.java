@@ -30,18 +30,16 @@ import java.util.stream.Stream;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
-import net.minecraft.client.gui.components.BossHealthOverlay;
+import mbutils.event.PlayerInteractEvent;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Signer;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.player.ProfileKeyPair;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
  * What the player's pickaxe brings in while they're mining, and how builds compare across everyone who shares their results.
@@ -51,14 +49,13 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 public final class BuildStats extends Module {
     static final String SERVER = System.getProperty("mbutils.stats", "https://mbutils-stats.lying4fun.workers.dev");
     static final List<String> UNITS = List.of("xp", "shards", "gems");
-    private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-stats.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-stats.json");
     /** Mining means the last block was broken at most this long ago. */
     private static final int ACTIVE_TICKS = 100;
     private static final int REPORT_SECS = 300, MIN_SECS = 60;
-    /** Icons between the HUD's texts. */
-    private static final String ICONS = "[\\uE000-\\uF8FF\\x{F0000}-\\x{10FFFF}]+";
     private static final Pattern GAIN = Pattern.compile("^(?:([^|+]+?) \\|.*?)?\\+([\\d,.]+)([KMB]?) (XP|Shard|Gem)s?( Stored)?.*"),
-            SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$"), TIMES = Pattern.compile("([\\d.]+)x");
+            SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$"), TIMES = Pattern.compile("([\\d.]+)x"),
+            PERCENT = Pattern.compile("[\\d.]+%");
     private static final String SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ";
 
     /** Chosen by the player, and kept. The id is random and secret: it's what deletes their results. */
@@ -146,6 +143,8 @@ public final class BuildStats extends Module {
     private final boolean[] plain = {true, true, false};
     private long gemsShown = -1;
     private double unexplained;
+    /** What has been read of it. */
+    private int hud = -1;
 
     public BuildStats() {
         super("Build stats", "A leaderboard of the best builds by XP, shards and gems, from everyone who shares their results. Sharing is off until you turn it on.", false);
@@ -242,7 +241,7 @@ public final class BuildStats extends Module {
         Character mine = Modules.get("Mine integrity") instanceof MineIntegrity m ? m.letterHere() : null;
         if (mine == null) return null;
         Map<String, Integer> enchants = enchants(pick);
-        String name = pick.getHoverName().getString().replaceAll(ICONS, "").replaceAll("[^A-Za-z0-9' .+%-]", "").strip();
+        String name = Hud.ICONS.matcher(pick.getHoverName().getString()).replaceAll("").replaceAll("[^A-Za-z0-9' .+%-]", "").strip();
         return enchants.isEmpty() || !name.contains("Pickaxe") ? null : new Build(name, enchants, System.currentTimeMillis() < boostersUntil ? boosters : List.of(), mine, prestige());
     }
 
@@ -251,7 +250,7 @@ public final class BuildStats extends Module {
         Map<String, Integer> enchants = new TreeMap<>();
         var lore = pick.get(DataComponents.LORE);
         if (lore != null) for (Component line : lore.lines()) {
-            Matcher m = ENCHANT.matcher(line.getString().replaceAll(ICONS, "").strip());
+            Matcher m = ENCHANT.matcher(Hud.ICONS.matcher(line.getString()).replaceAll("").strip());
             if (m.matches()) enchants.put(m.group(1), level(m.group(2)));
         }
         return enchants;
@@ -270,8 +269,7 @@ public final class BuildStats extends Module {
 
     /** The number in "1-I" at the bottom right: the prestige, before the rank's letter. */
     static int prestige() {
-        for (BossEvent bar : bars()) {
-            List<String> texts = texts(bar);
+        for (List<String> texts : Hud.texts()) {
             for (int i = 1; i < texts.size() - 1; i++)
                 if (texts.get(i).equals("-") && texts.get(i + 1).matches("[A-Z]") && texts.get(i - 1).matches("\\d{1,3}")) return Integer.parseInt(texts.get(i - 1));
             for (String t : texts) if (t.matches("\\d{1,3}-[A-Z]")) return Integer.parseInt(t.substring(0, t.indexOf('-')));
@@ -280,12 +278,14 @@ public final class BuildStats extends Module {
     }
 
     private void readGains(boolean mining) {
+        if (hud == Hud.version()) return;
+        hud = Hud.version();
         Map<String, List<Double>> now = new HashMap<>();
         Map<String, Double> nowNamed = new HashMap<>();
         String nowPercent = percent;
-        for (BossEvent bar : bars()) {
-            for (String text : texts(bar)) {
-                if (text.matches("[\\d.]+%")) nowPercent = text;
+        for (List<String> bar : Hud.texts()) {
+            for (String text : bar) {
+                if (PERCENT.matcher(text).matches()) nowPercent = text;
                 Matcher m = GAIN.matcher(text);
                 if (!m.matches() || m.group(5) != null) continue; // What's stored is earned later.
                 double n = Double.parseDouble(m.group(2).replace(",", "")) * Math.pow(1000, " KMB".indexOf(m.group(3).isEmpty() ? " " : m.group(3)));
@@ -351,24 +351,6 @@ public final class BuildStats extends Module {
             if (letter < 128 && (Character.isLetter(letter) || letter == ' ' || letter == '\'')) plain.append(first ? Character.toUpperCase(letter) : letter);
         }
         return plain.toString();
-    }
-
-    static List<String> texts(BossEvent bar) {
-        List<String> r = new ArrayList<>();
-        // There's a hair space between a number and its unit.
-        for (String s : bar.getName().getString().split(ICONS)) if (!s.isBlank()) r.add(s.replaceAll("[\\s\\u2000-\\u200A\\u00A0]+", " ").strip());
-        return r;
-    }
-
-    @SuppressWarnings("unchecked")
-    static Iterable<? extends BossEvent> bars() {
-        try {
-            var f = BossHealthOverlay.class.getDeclaredField("events");
-            f.setAccessible(true);
-            return ((Map<?, ? extends BossEvent>) f.get(mc.gui.hud.getBossOverlay())).values();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     /** Closes the current report. Only kept if the player shares their results. */

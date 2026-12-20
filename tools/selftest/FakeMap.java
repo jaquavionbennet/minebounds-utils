@@ -1,3 +1,4 @@
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import java.lang.reflect.*;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -5,8 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** A pretend /worldmap: mine C undiscovered, then discovered; a hovered camp; an icon seen only once. */
 public class FakeMap {
@@ -39,7 +38,7 @@ public class FakeMap {
         StringBuilder log = new StringBuilder();
         Vec3 cam = mc.player.position().add(0, 40, 0);
         double ox = cam.x - 5000, oz = cam.z - 5000;
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, e -> {
+        ClientTickEvents.START_CLIENT_TICK.register(e -> {
             try {
                 switch (tick++) {
                     case 0 -> {

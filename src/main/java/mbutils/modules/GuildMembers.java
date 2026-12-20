@@ -4,10 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.ScreenEvent;
 import net.minecraft.client.gui.screens.dialog.DialogConnectionAccess;
 import net.minecraft.client.gui.screens.dialog.DialogScreen;
 import net.minecraft.server.dialog.Dialog;
-import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /** Opens the table of the player's guild. */
 public final class GuildMembers extends Module {
