@@ -8,11 +8,19 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | --- | --- | --- |
 | Hide players | H | Hides other players, and your clicks reach the NPC behind them. |
 | Map finder | M | An instant, searchable list of the places you've seen on `/worldmap`, with directions. |
-| Auto-upgrade | U | Keeps buying your lowest pickaxe enchant until you're out of shards or maxed. The numbered buttons in the enchant menu switch slots on and off. **It spends your shards.** |
+| Auto-upgrade | U | Keeps buying your lowest level pickaxe enchant, or the cheapest one, until you're out of shards or maxed. The buttons in the enchant menu choose between the two and switch slots on and off. **It spends your shards.** |
 | Backpack overlay | | What's in your backpack, beside the hotbar. The barrier is the space left. |
 | Mine integrity | | How much is left of the mines around you, checked once a minute. |
 | NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
+| Collectibles | | A glowing rainbow box around every collectible you haven't claimed yet. Walls still hide them: finding them is up to you. When you claim one, a message says what you got. |
+| Pickaxe looks | O | Free looks for your pickaxe, made with shaders: 14 coatings, 5 effects and 12 colors to mix, from armament haki with black lightning to a hologram. Only on your own pickaxes. Other players see it if they have this mod and you turn on "Others can see it". |
 | Build stats | K | Your XP, shards and gems per minute of mining, and a leaderboard of the best builds from everyone who shares theirs. |
+| Leaderboard | J | The server's leaderboards as one long list instead of 4 rows at a time: players, guilds or your guild, all time or weekly. Your own row is highlighted. |
+| Guild members | B | Everyone in your guild in one table: online or not, rank, joining date, guild XP, gems and XP. Click a column to sort by it, or a name to message them. |
+| Guild alerts | | A chat message when a guild member comes online, joins or leaves, and when the vault changes. It looks in the guild menu at most every 2 minutes, when you stop for a second, and not while you're away. Off until you turn it on. |
+| Chat history | | Keeps the last 2,000 chat messages instead of 100. |
+| Chat tabs | | All, Global, Guild, Personal and Utils tabs above the chat box. You only see and write what belongs to the chosen tab; Utils has this mod's own messages. In the Guild tab, there's some room where someone else starts talking. Ctrl+Tab switches. |
+| Chat colors | | Guild messages in green and private messages in pink, with a bar in front. This mod's own messages are always gold. |
 | Discord status | | Shows MineBounds on your Discord profile while you play, with your prestige, gems and guild (open `/guild` once so it knows yours). On from the start; switch it off in the mod's menu (right Shift). |
 | Queue alert | | A button on the server's queue screen: a Windows notification when you're in, or if you lose your place. On other systems the game only asks for attention. |
 | Auto-rejoin | | A button in the server list that retries the selected server every 10 seconds. |
@@ -60,6 +68,8 @@ Sharing your build stats is **off until you turn it on** (K, then "Share mine").
 Your best results are then on the leaderboard for everyone to see, as "Miner" and four random characters. Your Minecraft name is only sent and shown if you also turn on "Name". To prove it's yours, the mod then sends your signed Minecraft profile and the public half of your chat key, and the server keeps only the name.
 
 It never sends your chat, position or anything else. Turning sharing off deletes what you sent, your name too, and anything not updated for 3 weeks is deleted too. The server uses your IP address to limit how often it can be used, and doesn't store it. Opening the Build stats screen downloads the shared results, also if you don't share yours.
+
+Your pickaxe's look is only sent if you turn on "Others can see it" (O). The mod then sends the look's name and your signed Minecraft profile, as above, and the server keeps your account's id and the look, not linked to your build stats. Everyone with the mod can download that list. Turning it off deletes yours, and so do 3 weeks without playing. While "Pickaxe looks" is on, the mod downloads the list every 5 minutes, without saying who you are or who you see.
 
 "Discord status" hands your prestige, gems and guild's name to the Discord app on your computer, which shows them to whoever can see your activity. Nothing is sent if Discord isn't running or the feature is off.
 

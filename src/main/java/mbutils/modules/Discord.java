@@ -20,6 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
+import mbutils.Modules;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.Slot;
@@ -93,6 +94,11 @@ public final class Discord extends Module {
         }
     }
 
+    /** The player's guild as far as it's known, or "". */
+    static String guild() {
+        return Modules.get("Discord status") instanceof Discord d ? d.guild : "";
+    }
+
     private void guild(String name) {
         name = name.replaceAll("[^A-Za-z0-9_ ]", "").strip();
         if (name.equals(guild)) return;
@@ -112,13 +118,11 @@ public final class Discord extends Module {
                 hello.addProperty("v", 1);
                 hello.addProperty("client_id", APP);
                 ask(discord, 0, hello);
-                String sent = null;
                 long next = 0;
                 while (here()) {
-                    String now = details;
-                    if (!now.equals(sent) && System.currentTimeMillis() >= next) {
-                        ask(discord, 1, activity(now));
-                        sent = now;
+                    // Also when nothing changed: Discord drops this game's card when an older connection from it closes, as after an update.
+                    if (System.currentTimeMillis() >= next) {
+                        ask(discord, 1, activity(details));
                         next = System.currentTimeMillis() + UPDATE_MS;
                     }
                     Thread.sleep(500);
@@ -165,6 +169,7 @@ public final class Discord extends Module {
     private static ByteChannel connect() throws IOException {
         String test = System.getProperty("mbutils.discord.socket");
         if (test != null) return SocketChannel.open(UnixDomainSocketAddress.of(test));
+        if (MbUtils.DEV) throw new IOException("the test game stays off the developer's profile");
         boolean windows = System.getProperty("os.name").startsWith("Windows");
         List<String> folders = new ArrayList<>();
         if (windows) folders.add("\\\\.\\pipe\\");

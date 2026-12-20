@@ -1,4 +1,4 @@
-import { provenName } from "./mojang.js";
+import { proven } from "./mojang.js";
 import { merge, parse } from "./report.js";
 import { summarize } from "./summary.js";
 
@@ -7,13 +7,17 @@ const EMPTY = JSON.stringify({ v: 1, at: 0, players: 0, minutes: 0, board: [], p
 const reply = (body, status = 200) => new Response(body, { status, headers: { "content-type": "application/json", "cache-control": "max-age=120" } });
 const refuse = (status, why) => reply(JSON.stringify({ error: why }), status);
 
+// The whole list as one text, made when someone changes theirs: then reading it costs one row, however many there are.
+const LOOKS = "INSERT INTO summary SELECT 2, ?, COUNT(*), json_group_object(player, look) FROM looks WHERE true ON CONFLICT (id) DO UPDATE SET at = excluded.at, rows = excluded.rows, json = excluded.json";
+
 const latest = async (db) => (await db.prepare("SELECT json FROM summary WHERE id = 1").first("json")) ?? EMPTY;
 
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/v1/stats") return reply(await latest(env.DB));
-    if (!["/v1/report", "/v1/name"].includes(path) || !["POST", "DELETE"].includes(request.method)) return refuse(404, "not found");
+    if (request.method === "GET" && path === "/v1/looks") return reply(`{"v":1,"looks":${(await env.DB.prepare("SELECT json FROM summary WHERE id = 2").first("json")) ?? "{}"}}`);
+    if (!["POST /v1/report", "DELETE /v1/report", "POST /v1/name", "DELETE /v1/name", "POST /v1/looks"].includes(`${request.method} ${path}`)) return refuse(404, "not found");
 
     // The address is only used to count requests in the last minute. It isn't stored.
     const { success } = await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "" });
@@ -24,12 +28,22 @@ export default {
     let body;
     try { body = JSON.parse(text); } catch { return refuse(400, "not JSON"); }
 
+    if (path === "/v1/looks") {
+      if (!/^[0-9a-f]{32}$/.test(body?.id)) return refuse(400, "no id");
+      if (body.look !== "" && !/^[a-z_]{1,20}(\/[a-z_]{1,20}){2}$/.test(body.look)) return refuse(400, "no look");
+      const who = await proven(body, env.KEYS);
+      if (!who) return refuse(400, "not proven");
+      await (body.look === "" ? env.DB.prepare("DELETE FROM looks WHERE player = ?").bind(who.account)
+        : env.DB.prepare("INSERT INTO looks VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET look = excluded.look, updated = excluded.updated").bind(who.account, body.look, Date.now())).run();
+      await env.DB.prepare(LOOKS).bind(Date.now()).run();
+      return reply("{}");
+    }
     if (request.method === "DELETE" || path === "/v1/name") {
       if (!/^[0-9a-f]{32}$/.test(body?.id)) return refuse(400, "no id");
       if (request.method === "POST") {
-        const name = await provenName(body, env.KEYS);
-        if (!name) return refuse(400, "not proven");
-        await env.DB.prepare("INSERT INTO names VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, updated = excluded.updated").bind(body.id, name, Date.now()).run();
+        const who = await proven(body, env.KEYS);
+        if (!who) return refuse(400, "not proven");
+        await env.DB.prepare("INSERT INTO names VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, updated = excluded.updated").bind(body.id, who.name, Date.now()).run();
         return reply("{}");
       }
       await env.DB.prepare("DELETE FROM names WHERE player = ?").bind(body.id).run();
@@ -57,6 +71,8 @@ export default {
     if (minute < 10 && new Date(now).getUTCHours() === 0) {
       await env.DB.prepare("DELETE FROM runs WHERE updated < ?").bind(now - KEEP).run();
       await env.DB.prepare("DELETE FROM names WHERE updated < ? AND player NOT IN (SELECT player FROM runs)").bind(now - KEEP).run();
+      await env.DB.prepare("DELETE FROM looks WHERE updated < ?").bind(now - KEEP).run();
+      await env.DB.prepare(LOOKS).bind(now).run();
     }
     const all = async (sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
     const s = await summarize(all, now, now - KEEP);

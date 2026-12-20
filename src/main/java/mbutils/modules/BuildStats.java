@@ -347,7 +347,7 @@ public final class BuildStats extends Module {
         return plain.toString();
     }
 
-    private static List<String> texts(BossEvent bar) {
+    static List<String> texts(BossEvent bar) {
         List<String> r = new ArrayList<>();
         // There's a hair space between a number and its unit.
         for (String s : bar.getName().getString().split(ICONS)) if (!s.isBlank()) r.add(s.replaceAll("[\\s\\u2000-\\u200A\\u00A0]+", " ").strip());
@@ -355,7 +355,7 @@ public final class BuildStats extends Module {
     }
 
     @SuppressWarnings("unchecked")
-    private static Iterable<? extends BossEvent> bars() {
+    static Iterable<? extends BossEvent> bars() {
         try {
             var f = BossHealthOverlay.class.getDeclaredField("events");
             f.setAccessible(true);
@@ -469,7 +469,7 @@ public final class BuildStats extends Module {
     }
 
     /** Two things Mojang signed, the profile and the key used for chat, and a signature only this account's game can make. The private key stays here. */
-    private static String proof(String id, ProfileKeyPair keys) {
+    static String proof(String id, ProfileKeyPair keys) {
         var profile = mc.services().sessionService().fetchProfile(mc.getUser().getProfileId(), true).profile().properties().get("textures").iterator().next();
         var key = keys.publicKey().data();
         var base64 = Base64.getEncoder();
@@ -499,7 +499,7 @@ public final class BuildStats extends Module {
         }
     }
 
-    private static CompletableFuture<String> request(String path, String method, String body) {
+    static CompletableFuture<String> request(String path, String method, String body) {
         HttpRequest r = HttpRequest.newBuilder(URI.create(SERVER + path)).timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json").header("User-Agent", "mbutils")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build();
         return Http.CLIENT.sendAsync(r, HttpResponse.BodyHandlers.ofString()).thenApply(a -> {
@@ -514,7 +514,7 @@ public final class BuildStats extends Module {
         static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
-    private static String newId() {
+    static String newId() {
         byte[] id = new byte[16];
         new SecureRandom().nextBytes(id);
         return HexFormat.of().formatHex(id);

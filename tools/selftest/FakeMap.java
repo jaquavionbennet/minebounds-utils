@@ -30,7 +30,7 @@ public class FakeMap {
     static Object get(Object o, String n) throws Exception { Field f = o.getClass().getDeclaredField(n); f.setAccessible(true); return f.get(o); }
     static String near(double x, double z) throws Exception {
         List<String> r = new ArrayList<>();
-        for (Object p : places()) if (Math.hypot((int) get(p, "x") - x, (int) get(p, "z") - z) < 30) r.add(get(p, "icon") + ":" + get(p, "name") + "@" + (int) Math.hypot((int) get(p, "x") - x, (int) get(p, "z") - z));
+        for (Object p : places()) if (Math.hypot((int) get(p, "x") - x, (int) get(p, "z") - z) < 30) r.add(get(p, "icon") + ":" + get(p, "name") + "@" + (int) (Math.hypot((int) get(p, "x") - x, (int) get(p, "z") - z) / 2)); // Where the player stands decides how a block is rounded.
         return r.toString();
     }
 

@@ -43,11 +43,15 @@ try:
 except urllib.error.HTTPError as e:
     assert e.code == 403
 
+probe("tools/selftest/FreeMouse.java")
 if "position" not in state():
     probe("tools/probes/TestWorld.java")
 else:
     probe("tools/probes/CloseScreen.java")  # left open by an earlier run
 until(lambda s: "position" in s and s.get("screen") is None or "menu" in s, "test world")
+time.sleep(1)
+assert probe("tools/selftest/FreeMouse.java") == "in use by the game: true, cursor held: false"
+print("ok: the test game leaves the mouse cursor alone")
 
 try:
     live("reload", str(ROOT / "tools/selftest"))
@@ -111,7 +115,7 @@ print("ok: hidden players are not drawn and clicks reach the NPC behind them")
 
 def enchants():
     probe("tools/selftest/Enchants.java")
-    until_done = time.time() + 85
+    until_done = time.time() + 110
     while (r := probe("tools/selftest/EnchantsResult.java")) == "running" and time.time() < until_done:
         time.sleep(1)
     buys = "vein modify upgrades BUY(vein 1350) BUY(vein 1500) speculator speculator modify upgrades BUY(speculator 1650) [on] left 500"
@@ -126,11 +130,82 @@ def enchants():
         "slot 5 off: speculator modify upgrades BUY(speculator 1650) blast blast modify upgrades BUY(blast 2300) [on] left 1050",
         "all slots off:  [off] [ʙʟᴀꜱᴛ, ᴍᴀɢɴᴇᴛɪᴄ, ᴠᴇɪɴ ᴍɪɴᴇ, ꜱᴘᴇᴄᴜʟᴀᴛᴏʀ, ꜱᴜʀɢᴇ]",
         "all back on: []",
+        # Magnetic goes first although it has the highest level, and again once it's cheaper than the rest
+        "cheapest: magnetic modify upgrades BUY(magnetic 1250) vein vein modify upgrades BUY(vein 1350) magnetic magnetic modify upgrades BUY(magnetic 1400) [on] left 1000 [lowest price first]",
+        "level again: []",
     ], r
-    print("ok: auto-upgrade buys the lowest enchant with the menu open or hidden, waits when short, stops when refused or maxed")
+    print("ok: auto-upgrade buys the lowest level or lowest price with the menu open or hidden, waits when short, stops when refused or maxed")
 
 
 enchants()
+
+
+def leaderboard():
+    probe("tools/probes/CloseScreen.java")
+    probe("tools/selftest/FakeBoards.java")
+    until_done = time.time() + 50
+    while (r := probe("tools/selftest/FakeBoardsResult.java")) == "running" and time.time() < until_done:
+        time.sleep(1)
+    lines = r.splitlines()
+    assert lines[0].startswith("Gems ") and lines[0].endswith("more, only what fits, 5 buttons"), r
+    assert lines[1:3] == ["Gems 90 rows to Player_90=865,000, end", "Guild Level 7 rows to Guild 7 (Lv 1)=989,500, end"], r
+    assert int(lines[3].split()[0]) > 30, r
+    assert lines[4] == lines[2], r  # a tab clicked while rows are still coming in
+    assert lines[5].startswith("Gems ") and lines[5].endswith("end, The server didn't answer. Close this and open it again."), r
+    assert lines[6] == "guilds change xp guilds change xp silence", r  # never two questions at once
+    print("ok: leaderboards are read page by page into one list, as far as it's scrolled, for players and guilds")
+
+
+leaderboard()
+
+
+def fake(name):
+    probe("tools/probes/CloseScreen.java")
+    probe(f"tools/selftest/Fake{name}.java")
+    end = time.time() + 40
+    while (r := probe(f"tools/selftest/Fake{name}Result.java")) == "running" and time.time() < end:
+        time.sleep(1)
+    return r
+
+
+def guild():
+    r = fake("Guild")
+    lines = r.splitlines()
+    row = "{},{},19 Dec 2026,0,{},{};"
+    assert lines[0] == "".join(row.format(n, "Owner" if n == "Player_2" else "Member", v, v) for n, v in
+                               [("ME", 994), ("Player_2", 995), ("Player_3", 996), ("Player_4", 997), ("Player_5", 998), ("Player_6", 999)]), r
+    assert lines[1] == "guild guild members leaderboard myguild down change Gems mine down change Xp mine down", r
+    assert lines[3] == "away: 60 0", r  # standing still for long asks for nothing
+    assert lines[4] == "guild guild members, screen null", r  # read without showing the menus
+    assert lines[5] == "said Player_4 is online.|Player_7 joined the guild.|Player_2 left the guild.|vault +500 gems, now 356,615.|", r
+    assert lines[6] == "asked 2", r
+    print("ok: the guild table joins the members menu with three boards, and changes in the guild are told once")
+
+
+guild()
+
+
+def chat():
+    r = fake("Chat")
+    assert r.splitlines() == [
+        "2000 kept: {global=2100, guild=61, mod=1, other=1, private=2}",
+        "guild: {guild=60}",
+        "bar 7cf5c4 text #7CF5C4 #7CF5C4 #FF0000",  # a color of the server's own stays
+        "scrolled 5, 5, 6, top stays true",
+        "steps [13, 9, 13, 9, 9]",  # 4 more where someone else starts
+        "in turns [" + ", ".join(["13"] * 13) + "], 14 lines",
+        "all the way up 104 = 104",
+        "personal: {private=2}",
+        "utils: {mod=1}, gold 1",
+        "global: {global=1890, guild=1}",  # someone whose guild's tag is GUILD
+        'ctrl+tab true keeps "typed", focus on box true',
+        "without history 100 and 100",
+        "to all|/gc to guild|/msg Player_3 to the last one|/msg Player_3 still to them|/msg Player_2 to the other|/spawn|/fly|to everyone|to everyone again",
+    ], r
+    print("ok: chat keeps 2,000 messages, shows only the chosen tab's and sends to where the tab says")
+
+
+chat()
 
 
 def map_finder():
@@ -212,6 +287,35 @@ def npcs():
 npcs()
 
 
+def collectibles():
+    """After npcs(), and before anything else changes the HUD or the inventory."""
+    (ROOT / "run/config/mbutils-collectibles.json").unlink(missing_ok=True)
+    live("reload")
+    probe("tools/selftest/FakeCollectibles.java")
+    end = time.time() + 15
+    while not (r := probe("tools/selftest/FakeCollectiblesResult.java")).startswith("done") and time.time() < end:
+        time.sleep(0.3)
+    # One of four has a box: the others are claimed, plain furniture, and a name without anything to click.
+    assert r.splitlines() == ["done", "before [Red Frog]", "after []", "[MBU] Red Frog claimed: about +200 gems, 3x Golden Carrot.", "[MBU] Red Frog claimed: about +200 gems.",
+                              "[MBU] Red Frog claimed: less than your rounded balance can show.", "[MBU] Red Frog claimed: +200 Gems, +50 XP."], r
+    print("ok: only unclaimed collectibles get a box, and claiming one says what it gave")
+
+
+collectibles()
+r = probe("tools/selftest/CollectibleOwner.java")
+assert r == "crowd {}; alone {A=false}; bare 59 {A=false}; bare 60 {}; chat {B=true}; stays {B=true}; old file {A=false}", r
+print("ok: a label only counts when nobody else is there, and what the server says about the one that was clicked always does")
+
+
+def looks():
+    r = probe("tools/selftest/PickaxeLook.java")
+    assert r == "coatings 14 bad 0; mine haki 2; menu haki 2; shop plain 1; friend frost 1; stranger plain 1; off plain 1; read 1", r
+    print("ok: looks are on the player's own pickaxe and on those of others who share one, not on a shop's")
+
+
+looks()
+
+
 def stats():
     got = []
 
@@ -256,10 +360,10 @@ def discord():
     (ROOT / "run/config/mbutils-guild.txt").unlink(missing_ok=True)
     probe("tools/selftest/FakeDiscord.java")
     live("reload")
-    until_done = time.time() + 45  # Updates are 15 seconds apart, and it lets go 10 seconds after the world or module is gone.
-    while (r := probe("tools/selftest/FakeDiscordResult.java")).count("\n") < 3 and time.time() < until_done:
+    until_done = time.time() + 60  # Updates are 15 seconds apart, and it lets go 10 seconds after the world or module is gone.
+    while (r := probe("tools/selftest/FakeDiscordResult.java")).count("\n") < 4 and time.time() < until_done:
         time.sleep(0.5)
-    hello, first, second, end = r.splitlines()
+    hello, first, second, again, end = r.splitlines()
     assert json.loads(hello[2:]) == {"v": 1, "client_id": "123"} and hello[0] == "0", hello
     sent = json.loads(first[2:])
     card = sent["args"]["activity"]
@@ -267,6 +371,7 @@ def discord():
     assert (card["details"], card["state"]) == ("Prestige 1 | Gems: 38.6K | No Guild", "Using MineBounds Utils"), card
     assert card["buttons"] == [{"label": "Get MineBounds Utils", "url": "https://github.com/jaquavionbennet/minebounds-utils"}], card
     assert json.loads(second[2:])["args"]["activity"]["details"] == "Prestige 1 | Gems: 38.6K | The_Best 1", second
+    assert json.loads(again[2:])["args"] == json.loads(second[2:])["args"], "the card isn't repeated, so it stays away once Discord drops it"
     assert end == "closed", end
     print("ok: Discord gets a card with prestige, gems and guild, and it goes away when switched off")
 
@@ -297,6 +402,7 @@ def queue():
 
 
 def patch():
+    modules = len(state()["modules"])
     files, published = ROOT / "build/patches", {}
     files.mkdir(exist_ok=True)
 
@@ -393,12 +499,38 @@ def patch():
 
     r = use(good)
     assert r.startswith(" | ".join(["99.0.0", number, listeners, "true"])), r
-    assert len(state()["modules"]) == 9
+    assert len(state()["modules"]) == modules
     live("reload")
     assert result().startswith(" | ".join([number, number, listeners, "true"]))
     print("ok: a published release replaces the running one, and the live link still works after it")
 
 
+def failures():
+    live("reload")
+    assert not list((ROOT / "build").glob("reload-*")), "the reloaded classes are still on disk"
+    probe("tools/probes/CloseScreen.java")
+    probe("tools/selftest/BadListener.java")
+    time.sleep(1)
+    assert probe("tools/selftest/BadListener.java") == "1", "a failing display should run once and then be gone"
+    assert "position" in state()
+    print("ok: reloaded code doesn't need its files, and a display with a missing class is removed instead of crashing the game")
+
+
+def gold():
+    """Last, because the game itself crashes when it draws a player's face from before the resource packs were loaded again."""
+    works, cache = probe("tools/selftest/GoldShader.java").split()
+    assert works == "true", "the gold shader didn't compile"
+    live("exec", str(ROOT / "tools/selftest/ReloadPacks.java"))
+    end = time.time() + 40
+    while (r := probe("tools/selftest/GoldShader.java").split())[1] == cache and time.time() < end:
+        time.sleep(1)
+    assert r[0] == "true" and r[1] != cache, r
+    looks()
+    print("ok: this mod's messages are gold, also after the resource packs are loaded again")
+
+
+failures()
 queue()
 patch()
+gold()
 print("ALL OK")

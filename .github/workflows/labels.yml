@@ -22,7 +22,15 @@ jobs:
           label "backpack overlay" 1d76db "Feature: backpack contents next to the hotbar"
           label "mine integrity" 1d76db "Feature: how much of a mine is left"
           label "npc trails" 1d76db "Feature: crumbs leading to the NPCs at spawn"
+          label "collectibles" 1d76db "Feature: boxes around collectibles, and what they gave"
+          label "pickaxe looks" 1d76db "Feature: coatings and effects for pickaxes"
           label "build stats" 1d76db "Feature: shared statistics and the best builds"
+          label "leaderboard" 1d76db "Feature: the longer leaderboards"
+          label "guild members" 1d76db "Feature: the table of your guild"
+          label "guild alerts" 1d76db "Feature: messages about your guild"
+          label "chat history" 1d76db "Feature: more chat to scroll back through"
+          label "chat tabs" 1d76db "Feature: tabs above the chat box"
+          label "chat colors" 1d76db "Feature: colored guild and private messages"
           label "discord status" 1d76db "Feature: the card on Discord profiles"
           label "hide players" 1d76db "Feature: hiding other players"
           label "queue alert" 1d76db "Feature: a notification when the queue is over"
@@ -44,5 +52,5 @@ jobs:
         run: |
           chosen=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### Feature$/ {f=1; next} f && NF {print tolower($0); exit}')
           case "$chosen" in
-            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"discord status"|"hide players"|"queue alert"|patching|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
+            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|collectibles|"pickaxe looks"|"build stats"|leaderboard|"guild members"|"guild alerts"|"chat history"|"chat tabs"|"chat colors"|"discord status"|"hide players"|"queue alert"|patching|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
           esac

@@ -115,10 +115,11 @@ public class Enchants implements DialogConnectionAccess {
     }
 
     /** Clicks the toggle of this slot. */
-    static void slot(Minecraft mc, int n) {
+    static void slot(Minecraft mc, int n) { button(mc, "" + n); }
+    static void button(Minecraft mc, String label) {
         for (var c : mc.gui.screen().children())
-            if (c instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().equals("" + n)) { b.onPress(null); return; }
-        throw new IllegalStateException("no toggle for slot " + n);
+            if (c instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().equals(label)) { b.onPress(null); return; }
+        throw new IllegalStateException("no button " + label);
     }
     static String saved(Minecraft mc) {
         try { return Files.readAllLines(mc.gameDirectory.toPath().resolve("config/mbutils-no-upgrade.txt")).toString(); } catch (java.io.IOException e) { return "" + e; }
@@ -128,7 +129,7 @@ public class Enchants implements DialogConnectionAccess {
         return server.log.toString().strip() + (on() ? " [on]" : " [off]");
     }
 
-    /** Runs every case in about 62 s, then puts the click logs in the mbutils.enchants property. */
+    /** Runs every case in about 75 s, then puts the click logs in the mbutils.enchants property. */
     public static Object run(Minecraft mc) throws Exception {
         System.setProperty("mbutils.enchants", "running");
         command(mc);
@@ -147,7 +148,9 @@ public class Enchants implements DialogConnectionAccess {
                 case 1035 -> { slot(mc, 5); on(true); } // Without Vein Mine
                 case 1200 -> { results.add("slot 5 off: " + end() + " left " + server.shards); begin(mc, 5000, false, false, true); }
                 case 1205 -> { for (int i = 1; i <= 4; i++) slot(mc, i); on(true); }
-                case 1225 -> { results.add("all slots off: " + end() + " " + saved(mc)); for (int i = 1; i <= 5; i++) slot(mc, i); results.add("all back on: " + saved(mc));
+                case 1225 -> { results.add("all slots off: " + end() + " " + saved(mc)); for (int i = 1; i <= 5; i++) slot(mc, i); results.add("all back on: " + saved(mc)); begin(mc, 5000, false, false, true); }
+                case 1230 -> { button(mc, "Lowest level first"); on(true); }
+                case 1430 -> { results.add("cheapest: " + end() + " left " + server.shards + " " + saved(mc)); server.show(); button(mc, "Lowest price first"); results.add("level again: " + saved(mc));
                     mc.gui.setScreen(null); mc.gui.hud.getBossOverlay().reset(); on(false); System.setProperty("mbutils.enchants", String.join("\n", results)); }
                 default -> {}
             }

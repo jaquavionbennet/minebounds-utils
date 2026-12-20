@@ -19,11 +19,11 @@ const byAny = async (keys, signature, data) => {
 };
 
 /**
- * The player's name, or null if this doesn't prove it. Nobody can pose as someone else:
+ * The player's name and account id, or null if this doesn't prove it. Nobody can pose as someone else:
  * Mojang signed the profile, which has the name and the account's id, and signed that this key belongs to that account.
  * And only that account's game has the other half of the key, which signed the random id used here.
  */
-export async function provenName(p, keys = MOJANG, now = Date.now()) {
+export async function proven(p, keys = MOJANG, now = Date.now()) {
   try {
     const text = new TextEncoder(), key = bytes(p.key);
     if (!(await byAny(keys.profiles, bytes(p.profileSig), text.encode(p.profile)))) return null;
@@ -35,7 +35,7 @@ export async function provenName(p, keys = MOJANG, now = Date.now()) {
     view.setBigInt64(16, BigInt(p.expires));
     owner.set(key, 24);
     if (!(await byAny(keys.players, bytes(p.keySig), owner))) return null;
-    return (await signed("SHA-256", key, bytes(p.sig), text.encode("mbutils" + p.id))) ? profileName : null;
+    return (await signed("SHA-256", key, bytes(p.sig), text.encode("mbutils" + p.id))) ? { name: profileName, account: profileId } : null;
   } catch {
     return null; // Something isn't base64, JSON, a number or a key.
   }

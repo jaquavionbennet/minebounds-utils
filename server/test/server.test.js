@@ -103,6 +103,21 @@ test("names are only shown once proven, and can be taken back", async () => {
   await name(ok);
   await send(env, { id: id(1) }, "DELETE");
   assert.equal(env.db.prepare("SELECT COUNT(*) n FROM names").get().n, 0);
+
+  // Pickaxe looks need the same proof, and are stored by account: a new id each time changes nothing.
+  const look = async (body) => (await worker.fetch(new Request("https://x/v1/looks", { method: "POST", body: JSON.stringify(body) }), env)).status;
+  const looks = async () => (await (await worker.fetch(new Request("https://x/v1/looks"), env)).json()).looks;
+  assert.deepEqual(await looks(), {});
+  for (const [i, f] of forged.entries()) assert.equal(await look({ ...f, look: "haki/none/red" }), 400, "forged look " + i);
+  for (const bad of [undefined, null, 5, "haki", "a/b/c/d", 'a"/b/c', "a/b/" + "c".repeat(30)]) assert.equal(await look({ ...ok, look: bad }), 400);
+  assert.equal(await look({ ...ok, look: "gold/none/red" }), 200);
+  assert.equal(await look({ ...proof(3, uuid, "Steve", steve), look: "haki/lightning/black_red" }), 200);
+  assert.equal(await look({ ...other, look: "frost/stars/blue" }), 200);
+  assert.deepEqual(await looks(), { [uuid]: "haki/lightning/black_red", ["b".repeat(32)]: "frost/stars/blue" });
+  assert.equal(await look({ ...ok, look: "" }), 200);
+  assert.deepEqual(Object.keys(await looks()), ["b".repeat(32)]);
+  await worker.scheduled({ scheduledTime: new Date("2100-01-01T00:00:00Z").getTime() }, env);
+  assert.deepEqual(await looks(), {});
 });
 
 test("what the mod sends is accepted", async () => {

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.Map;
@@ -37,8 +38,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /**
- * While switched on (U), keeps buying one level at a time of the lowest equipped pickaxe enchant, cheaper one first on
- * a tie, until all are maxed. If that level is too expensive it waits for more shards instead of buying a higher one. It takes the same steps as a player: /enchants, the enchant,
+ * While switched on (U), keeps buying one level at a time of the equipped pickaxe enchant with the lowest level, or the
+ * lowest price if the menu's order button says so, until all are maxed. If that level is too expensive it waits for more shards instead of buying a higher one. It takes the same steps as a player: /enchants, the enchant,
  * Modify, Upgrades, Upgrade, each once the server has answered the last. If the menu isn't open, its pages are read
  * without being shown.
  */
@@ -65,6 +66,10 @@ public final class AutoUpgrade extends Module {
 
     /** Enchants not to upgrade. Kept by name, because equipping another enchant can move the rest to other slots. */
     private final Set<String> skipped = new TreeSet<>();
+    /** Kept among the skipped names, so it is saved with them: buy the lowest price first instead of the lowest level. */
+    private static final String BY_PRICE = "lowest price first";
+    private static final Comparator<Enchant> LEVEL_FIRST = Comparator.comparingInt(Enchant::level).thenComparingLong(Enchant::cost),
+            PRICE_FIRST = Comparator.comparingLong(Enchant::cost).thenComparingInt(Enchant::level);
     private final Path skippedFile = mc.gameDirectory.toPath().resolve("config/mbutils-no-upgrade.txt");
 
     private boolean on;
@@ -82,7 +87,7 @@ public final class AutoUpgrade extends Module {
     private long sentAt, shardsBefore = -1;
 
     public AutoUpgrade() {
-        super("Auto-upgrade", "Press the key to start or stop buying your lowest pickaxe enchant, over and over. Spends shards!", true);
+        super("Auto-upgrade", "Press the key to start or stop buying your lowest level or cheapest pickaxe enchant, over and over. Spends shards!", true);
         enabled = true; // Nothing is bought until the key or the menu button switches it on.
         key = InputConstants.getKey("key.keyboard.u");
         try {
@@ -109,6 +114,13 @@ public final class AutoUpgrade extends Module {
             }).bounds(e.getScreen().width / 2 - 130, e.getScreen().height - 26, 260, 20).build();
             e.addListener(button);
             List<String> slots = read(e.getScreen()).slots;
+            int left = e.getScreen().width / 2 - (slots.size() * 24 + 112) / 2;
+            e.addListener(Button.builder(order(), b -> {
+                if (!skipped.remove(BY_PRICE)) skipped.add(BY_PRICE);
+                save();
+                b.setMessage(order());
+            }).bounds(left + slots.size() * 24 + 2, e.getScreen().height - 48, 110, 20)
+                    .tooltip(Tooltip.create(Component.literal("What auto-upgrade buys next. Click to switch between the lowest level and the lowest price."))).build());
             for (int i = 0; i < slots.size(); i++) {
                 String enchant = slots.get(i);
                 int slot = i + 1;
@@ -116,11 +128,15 @@ public final class AutoUpgrade extends Module {
                     if (!skipped.remove(enchant)) skipped.add(enchant);
                     save();
                     showSlot(b, slot, enchant);
-                }).bounds(e.getScreen().width / 2 - slots.size() * 12 + i * 24 + 1, e.getScreen().height - 48, 22, 20).build();
+                }).bounds(left + i * 24, e.getScreen().height - 48, 22, 20).build();
                 showSlot(toggle, slot, enchant);
                 e.addListener(toggle);
             }
         });
+    }
+
+    private Component order() {
+        return Component.literal(skipped.contains(BY_PRICE) ? "Lowest price first" : "Lowest level first");
     }
 
     private void showSlot(Button toggle, int slot, String enchant) {
@@ -134,7 +150,7 @@ public final class AutoUpgrade extends Module {
             Files.write(skippedFile, skipped);
         } catch (IOException e) {
             MbUtils.LOG.error("Can't save {}", skippedFile, e);
-            Modules.say(name + ": couldn't save your slots, so they'll be back on after a restart.");
+            Modules.say(name + ": couldn't save your choice, so it'll be gone after a restart.");
         }
     }
 
@@ -145,7 +161,7 @@ public final class AutoUpgrade extends Module {
         reset();
         if (read(mc.gui.screen()) == null) page = null; // Read the enchants afresh.
         if (button != null) button.setMessage(label(null));
-        Modules.say(name + (on ? " on." : " off."));
+        Modules.say(name + (on ? " on, " + order().getString().toLowerCase(Locale.ROOT) + "." : " off."));
     }
 
     @Override
@@ -173,7 +189,7 @@ public final class AutoUpgrade extends Module {
 
         boolean menuOpen = read(mc.gui.screen()) != null;
         if (page != null) {
-            Enchant next = page.equipped.stream().filter(e -> !skipped.contains(e.name)).min(Comparator.comparingInt(Enchant::level).thenComparingLong(Enchant::cost)).orElse(null);
+            Enchant next = page.equipped.stream().filter(e -> !skipped.contains(e.name)).min(skipped.contains(BY_PRICE) ? PRICE_FIRST : LEVEL_FIRST).orElse(null);
             if (next == null) {
                 stop(page.equipped.isEmpty() ? "everything you have equipped is maxed." : "every slot you left on is maxed.");
                 return;
@@ -305,7 +321,7 @@ public final class AutoUpgrade extends Module {
     }
 
     /** Without the private-use characters the server uses as images and spacing. */
-    private static String visible(String s) {
+    static String visible(String s) {
         return s.replaceAll("[\\uE000-\\uF8FF]", "");
     }
 
@@ -340,7 +356,7 @@ public final class AutoUpgrade extends Module {
         return n.movePointRight(power).longValue();
     }
 
-    private static Object get(Class<?> owner, Object from, String field) {
+    static Object get(Class<?> owner, Object from, String field) {
         try {
             Field f = owner.getDeclaredField(field);
             f.setAccessible(true);
