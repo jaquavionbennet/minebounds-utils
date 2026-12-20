@@ -35,7 +35,6 @@ import net.minecraft.server.dialog.body.ItemBody;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * While switched on (U), keeps buying one level at a time of the lowest equipped pickaxe enchant, cheaper one first on
@@ -91,7 +90,7 @@ public final class AutoUpgrade extends Module {
         } catch (IOException e) {
             MbUtils.LOG.error("Can't read {}", skippedFile, e);
         }
-        NeoForge.EVENT_BUS.addListener(ScreenEvent.Opening.class, e -> {
+        MbUtils.listen(ScreenEvent.Opening.class, e -> {
             if (Modules.get(name) != this || !Modules.allowedHere()) return;
             Page p = read(e.getNewScreen());
             if (p == null) return;
@@ -103,7 +102,7 @@ public final class AutoUpgrade extends Module {
             // ponytail: also hides the menu if the player opens it in that same moment; opening it again shows it.
             if (ours && read(e.getCurrentScreen()) == null) e.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener(ScreenEvent.Init.Post.class, e -> {
+        MbUtils.listen(ScreenEvent.Init.Post.class, e -> {
             if (Modules.get(name) != this || !Modules.allowedHere() || read(e.getScreen()) == null) return;
             button = Button.builder(label(null), b -> {
                 onPress();

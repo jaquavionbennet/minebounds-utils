@@ -41,7 +41,6 @@ import net.minecraft.world.entity.player.ProfileKeyPair;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
@@ -157,7 +156,7 @@ public final class BuildStats extends Module {
         } catch (IOException | RuntimeException e) {
             MbUtils.LOG.error("Could not read {}", FILE, e);
         }
-        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, e -> {
+        MbUtils.listen(PlayerInteractEvent.LeftClickBlock.class, e -> {
             if (Modules.get(name) != this || e.getEntity() != mc.player || mc.level.getBlockState(e.getPos()).isAir()) return;
             countBreak(); // In turbo the next click can come in the same tick.
             aim = e.getPos().immutable();

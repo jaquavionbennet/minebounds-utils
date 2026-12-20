@@ -27,7 +27,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.event.RenderHudEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
@@ -96,7 +95,7 @@ public final class BackpackOverlay extends Module {
 
     public BackpackOverlay() {
         super("Backpack overlay", "Shows what's in your backpack beside the hotbar. The barrier is the space left.", false);
-        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, e -> {
+        MbUtils.listen(PlayerInteractEvent.LeftClickBlock.class, e -> {
             if (Modules.get(name) != this || e.getEntity() != mc.player) return;
             BlockState s = mc.level.getBlockState(e.getPos());
             if (s.isAir()) return;
@@ -105,7 +104,7 @@ public final class BackpackOverlay extends Module {
             aimWas = s;
             aimTick = tick;
         });
-        NeoForge.EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> {
+        MbUtils.listen(RenderHudEvent.Post.class, e -> {
             if (Modules.get(name) == this && enabled && mc.player != null && Modules.allowedHere()) draw(e.getGuiGraphics());
         });
     }

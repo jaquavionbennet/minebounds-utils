@@ -11,7 +11,6 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** Server list button: retries the selected server every 10 seconds until a join succeeds. */
 public final class Rejoin {
@@ -23,10 +22,10 @@ public final class Rejoin {
 
     /** Also callable through the live link. */
     public static String run(Minecraft mc) {
-        NeoForge.EVENT_BUS.addListener(ScreenEvent.Init.Post.class, e -> {
+        MbUtils.listen(ScreenEvent.Init.Post.class, e -> {
             if (e.getScreen() instanceof JoinMultiplayerScreen s) e.addListener(makeButton(s));
         });
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick(mc));
+        MbUtils.listen(ClientTickEvent.Post.class, e -> tick(mc));
         if (mc.gui != null && mc.gui.screen() instanceof JoinMultiplayerScreen) showList(mc);
         return "Auto-rejoin added";
     }

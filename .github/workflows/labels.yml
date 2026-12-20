@@ -25,6 +25,8 @@ jobs:
           label "build stats" 1d76db "Feature: shared statistics and the best builds"
           label "discord status" 1d76db "Feature: the card on Discord profiles"
           label "hide players" 1d76db "Feature: hiding other players"
+          label "queue alert" 1d76db "Feature: a notification when the queue is over"
+          label "patching" 1d76db "Feature: loading a newer version while playing"
           label "auto-rejoin" 1d76db "Feature: rejoining a full server"
           label "crash" b60205 "The game crashes or freezes"
           label "server update" d93f0b "Broke because MineBounds changed something"
@@ -42,5 +44,5 @@ jobs:
         run: |
           chosen=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### Feature$/ {f=1; next} f && NF {print tolower($0); exit}')
           case "$chosen" in
-            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"discord status"|"hide players"|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
+            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|"build stats"|"discord status"|"hide players"|"queue alert"|patching|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
           esac

@@ -1,6 +1,7 @@
 package mbutils.modules;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
@@ -12,7 +13,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /** Other players are not drawn, and clicks land on whatever is behind them. */
 public final class HidePlayers extends Module {
@@ -22,10 +22,10 @@ public final class HidePlayers extends Module {
         super("Hide players", "Hides other players and lets you click NPCs through them.", false);
         key = InputConstants.getKey("key.keyboard.h");
         // After a hot reload the old instance stays subscribed, but active() is false for it.
-        NeoForge.EVENT_BUS.addListener(ExtractLevelRenderStateEvent.class, e -> {
+        MbUtils.listen(ExtractLevelRenderStateEvent.class, e -> {
             if (active()) e.getRenderState().entityRenderStates.removeIf(s -> s instanceof AvatarRenderState a && hidden(mc.level.getEntity(a.id)));
         });
-        NeoForge.EVENT_BUS.addListener(InputEvent.InteractionKeyMappingTriggered.class, e -> {
+        MbUtils.listen(InputEvent.InteractionKeyMappingTriggered.class, e -> {
             if (active() && mc.hitResult instanceof EntityHitResult hit && hidden(hit.getEntity())) mc.hitResult = behindPlayers();
         });
     }

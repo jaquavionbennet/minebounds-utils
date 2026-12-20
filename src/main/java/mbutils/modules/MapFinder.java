@@ -25,7 +25,6 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.event.RenderHudEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * A searchable list of everything the player has seen on the server's /worldmap, with directions to the chosen place.
@@ -94,7 +93,7 @@ public final class MapFinder extends Module {
         } catch (IOException | RuntimeException e) {
             MbUtils.LOG.error("Could not read {}", FILE, e);
         }
-        NeoForge.EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> {
+        MbUtils.listen(RenderHudEvent.Post.class, e -> {
             if (target == null || !enabled || mc.player == null || Modules.get(name) != this || !Modules.allowedHere()) return;
             boolean map = mapOpen();
             Vec3 from = map ? mc.getCameraEntity().position() : here;

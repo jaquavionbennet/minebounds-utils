@@ -14,6 +14,7 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
 | Build stats | K | Your XP, shards and gems per minute of mining, and a leaderboard of the best builds from everyone who shares theirs. |
 | Discord status | | Shows MineBounds on your Discord profile while you play, with your prestige, gems and guild (open `/guild` once so it knows yours). On from the start; switch it off in the mod's menu (right Shift). |
+| Queue alert | | A button on the server's queue screen: a Windows notification when you're in, or if you lose your place. On other systems the game only asks for attention. |
 | Auto-rejoin | | A button in the server list that retries the selected server every 10 seconds. |
 
 Right Shift opens the list of modules, where you can turn each one on or off and change its key.
@@ -23,6 +24,14 @@ Auto-upgrade is off until you turn it on there.
 
 1. Install [NeoForge](https://neoforged.net) 26.4.0.34-beta or newer for Minecraft 26.4.
 2. Download `mbutils-….jar` from this repository's releases page and put it in your `mods` folder.
+
+### Updating without a restart
+
+Download the newer `mbutils-….jar` from the releases page, press right Shift in the game, click "Patch" in the top right and choose the file (or drop it on that screen). The new version runs right away, until you close the game. The menu then shows both versions: the patched one that's running, and the installed one in your `mods` folder. To keep the new version, also replace the jar in `mods`.
+
+Only newer releases from this page for your Minecraft version are accepted: the mod asks GitHub for the file's fingerprint and refuses anything that differs. Damaged files are refused before any of it runs, and if a new version doesn't start, the old one carries on. Some releases still need a restart; the mod says so.
+
+Versions before 0.6.0 don't have this button, so update those in the `mods` folder.
 
 ## The line it doesn't cross
 
@@ -54,6 +63,8 @@ It never sends your chat, position or anything else. Turning sharing off deletes
 
 "Discord status" hands your prestige, gems and guild's name to the Discord app on your computer, which shows them to whoever can see your activity. Nothing is sent if Discord isn't running or the feature is off.
 
+When you choose a file with "Patch", the mod asks GitHub whether it's a real release. That request only has the version in it.
+
 Apart from that, the mod sends nothing except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
 
 ## Bugs and ideas
@@ -65,11 +76,11 @@ Apart from that, the mod sends nothing except ordinary clicks and commands to th
 You need JDK 25. `./gradlew build` puts two jars in `build/libs`:
 
 - `mbutils-<version>.jar` is the mod.
-- `mbutils-<version>-dev.jar` also has the development link, which lets `tools/live.py` reload modules and run code in a running game. It only listens on your own computer, needs a random token, and stays off until `"liveLink": true` is in `config/mbutils.json`. Don't hand this jar to players.
+- `mbutils-<version>-dev.jar` also has the development link, which lets `tools/live.py` reload the mod and run code in a running game. It only listens on your own computer, needs a random token, and stays off until `"liveLink": true` is in `config/mbutils.json`. Don't hand this jar to players.
 
 `server/` is the shared statistics server, a Cloudflare Worker with a D1 database, made to fit the free plan. `npm install`, then `npm test` there; `npx wrangler dev --local --port 8799` runs it on your computer, which is where the test game looks for it.
 
-A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now).
+A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. Use `MbUtils.listen` for events, not the event bus itself, or a patch can't replace the module. `MbUtils` is the only class a patch can't replace: when its public parts change, or a release needs new assets, raise `HOST` there. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now).
 
 ## License
 

@@ -1,7 +1,9 @@
 """End-to-end check against the dev client. Start it first: ./gradlew runClient"""
-import json, subprocess, sys, threading, time, urllib.error, urllib.request
+import hashlib, json, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+
+import live as livelink
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -43,6 +45,8 @@ except urllib.error.HTTPError as e:
 
 if "position" not in state():
     probe("tools/probes/TestWorld.java")
+else:
+    probe("tools/probes/CloseScreen.java")  # left open by an earlier run
 until(lambda s: "position" in s and s.get("screen") is None or "menu" in s, "test world")
 
 try:
@@ -268,4 +272,133 @@ def discord():
 
 
 discord()
+
+
+def queue():
+    probe("tools/probes/CloseScreen.java")
+    live("reload")
+    if "Queue alert on" in state()["modules"]:
+        probe("tools/selftest/Queue.java")
+        probe("tools/probes/CloseScreen.java")
+    before = int(probe("tools/selftest/Notified.java"))
+    on = probe("tools/selftest/Queue.java")
+    assert on == "Notify me when in: OFF > Notify me when in: ON", on
+    time.sleep(0.3)
+    assert int(probe("tools/selftest/Notified.java")) == before, "notified while still waiting"
+    probe("tools/probes/CloseScreen.java")  # through the queue: in a world, without the screen
+    time.sleep(0.3)
+    assert int(probe("tools/selftest/Notified.java")) == before + 1, "no notification"
+    off = probe("tools/selftest/Queue.java")
+    assert off == "Notify me when in: ON > Notify me when in: OFF", off
+    probe("tools/probes/CloseScreen.java")
+    time.sleep(0.3)
+    assert int(probe("tools/selftest/Notified.java")) == before + 1, "notified while off"
+    print("ok: the button on the queue screen sends one notification when the player is in, and none when off")
+
+
+def patch():
+    files, published = ROOT / "build/patches", {}
+    files.mkdir(exist_ok=True)
+
+    class GitHub(BaseHTTPRequestHandler):
+        def do_GET(self):
+            version = self.path.rsplit("/v", 1)[1]
+            self.send_response(200 if version in published else 500 if version == "99.5.0" else 404)
+            self.end_headers()
+            self.wfile.write(json.dumps({"assets": [{"name": "other.jar", "digest": None}, {"name": "x.jar", "digest": "sha256:" + published.get(version, "")}]}).encode())
+        log_message = lambda *a: None
+
+    server = HTTPServer(("127.0.0.1", 0), GitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    (ROOT / "run/github-port.txt").write_text(str(server.server_port))
+    compiled = {str(f.relative_to(ROOT / "build/classes/java/main")).replace("\\", "/"): f.read_bytes() for f in (ROOT / "build/classes/java/main").rglob("*.class") if not f.name.startswith("Bridge")}  # as in a release
+    toml = (ROOT / "build/generated/sources/modMetadata/META-INF/neoforge.mods.toml").read_text()
+    number = re.search(r'\nversion="(.*?)"', toml)[1]
+
+    def jar(version, publish=True, change={}, about=lambda t: t):
+        path = files / f"{version}.jar"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("META-INF/neoforge.mods.toml", about(toml.replace(f'\nversion="{number}"', f'\nversion="{version}"')))
+            for name, data in {**compiled, **change}.items():
+                if data is not None:
+                    z.writestr(name, data)
+        if publish:
+            published[version] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return path
+
+    def variant(file, old, new, others=()):
+        """One class compiled from changed source, against the real rest."""
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as out:
+            source = Path(out) / file
+            text = (ROOT / "src/main/java/mbutils" / file).read_text("utf-8")
+            assert old in text
+            source.write_text(text.replace(old, new), "utf-8")
+            livelink.javac([source], out)
+            return {"mbutils/" + f.name: f.read_bytes() for f in (Path(out) / "mbutils").glob("*.class")}
+
+    good = jar("99.0.0")
+
+    def broken(name, data):
+        (files / name).write_bytes(data)
+        return files / name
+
+    cases = [
+        (broken("text.jar", b"hello"), "isn't a jar file"),
+        (broken("empty.jar", b""), "isn't a jar file"),
+        (broken("cut.jar", good.read_bytes()[:40_000]), "damaged"),
+        (broken("flipped.jar", good.read_bytes()[:30_000] + b"\0" * 50 + good.read_bytes()[30_050:]), "damaged"),
+        (broken("big.jar", b"PK" * (5 << 20)), "too big"),
+        (jar("99.1.0", change={"zeros": bytes(40 << 20)}), "too big"),  # small on disk
+        (jar("99.1.1", about=lambda t: t.replace('modId="mbutils"', 'modId="jei"')), "another mod"),
+        (jar("99.1.2", about=lambda t: t.replace("[26.4]", "[26.5]")), "another Minecraft"),
+        (jar("99.1.3", about=lambda t: t.replace("[[mods]]", "[[mods")), "damaged"),
+        (jar("99.1.4", change={"mbutils/App.class": None}), "incomplete"),
+        (jar("0.1.0"), "older than"),
+        (jar(number), "already running"),
+        (jar("99.2.0", publish=False), "no release 99.2.0"),
+        (jar("99.5.0", publish=False), "Couldn't check"),
+        (jar("99.3.0", change={"mbutils/modules/Discord.class": compiled["mbutils/modules/Discord.class"][:-900] + bytes(900)}), "doesn't work with your game"),
+        (jar("99.3.1", change={"mbutils/Clicks.class": None}), "doesn't work with your game"),  # only noticed when it's needed
+        (jar("99.3.2", change=variant("App.java", "        link = Modules", '        if (true) throw new IllegalStateException("test");\n        link = Modules')), "didn't start"),
+        (jar("99.3.3", change=variant("App.java", "NEEDS = MbUtils.HOST", "NEEDS = MbUtils.HOST + 1")), "needs a restart"),
+    ]
+    tampered = files / "tampered.jar"
+    tampered.write_bytes(good.read_bytes() + b"x")
+    cases.append((tampered, "isn't the 99.0.0 from our GitHub page"))
+
+    livelink.javac([ROOT / "tools/selftest/PatchOpen.java"], files)
+    livelink.javac([ROOT / "tools/selftest/PatchResult.java"], files)
+    run = lambda name: str(livelink.call(True, "/exec", f"{files}\n{name}")).strip()
+
+    def result():
+        until_done = time.time() + 15
+        while (r := run("PatchResult")).startswith("busy") and time.time() < until_done:
+            time.sleep(0.1)
+        return r
+
+    def use(path):
+        (ROOT / "run/patch-file.txt").write_text(str(path), "utf-8")
+        run("PatchOpen")
+        return result()
+
+    probe("tools/selftest/FakeGitHub.java")
+    live("reload")
+    before = result()  # version | installed | number of listeners | ticking | message
+    version, installed, listeners, ticking, _ = before.split(" | ", 4)
+    assert (version, installed, ticking) == (number, number, "true"), before
+    for path, why in cases:
+        r = use(path)
+        assert why in r and r.startswith(" | ".join([number, number, listeners, "true"])), f"{path.name}: {r}"
+    print(f"ok: {len(cases)} damaged, fake, old or unsuitable files are refused, and the game carries on as before")
+
+    r = use(good)
+    assert r.startswith(" | ".join(["99.0.0", number, listeners, "true"])), r
+    assert len(state()["modules"]) == 9
+    live("reload")
+    assert result().startswith(" | ".join([number, number, listeners, "true"]))
+    print("ok: a published release replaces the running one, and the live link still works after it")
+
+
+queue()
+patch()
 print("ALL OK")

@@ -3,10 +3,7 @@ package mbutils;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
-import java.io.File;
 import java.io.IOException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -15,18 +12,22 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.loading.FMLPaths;
 
-/** Holds the live module list: loading, hot reload, saved settings, and safe dispatch. */
+/** Holds the live module list: loading, saved settings, and safe dispatch. */
 public final class Modules {
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils.json");
     private static final long IDLE_MS = 60_000;
 
     private static List<Module> modules = List.of();
     private static JsonObject saved = new JsonObject();
-    static ClassLoader loader = Modules.class.getClassLoader();
     static long lastInput = System.currentTimeMillis();
 
     public static List<Module> all() {
         return modules;
+    }
+
+    /** For tools/live.py. */
+    public static String names() {
+        return "Loaded " + modules.size() + " modules: " + modules.stream().map(m -> m.name).toList();
     }
 
     public static Module get(String name) {
@@ -69,7 +70,7 @@ public final class Modules {
         modules = List.copyOf(next);
     }
 
-    static void save() {
+    public static void save() {
         JsonObject all = saved.get("modules") instanceof JsonObject o ? o : new JsonObject();
         for (Module m : modules) {
             JsonObject s = new JsonObject();
@@ -83,26 +84,6 @@ public final class Modules {
         } catch (IOException e) {
             MbUtils.LOG.error("Could not save {}", FILE, e);
         }
-    }
-
-    /** Swaps in freshly compiled modules from a classes folder. Keeps the old ones if anything fails to load. */
-    @SuppressWarnings("unchecked")
-    static String reload(File classes) throws Exception {
-        ClassLoader next = new URLClassLoader(new URL[] {classes.toURI().toURL()}, Modules.class.getClassLoader()) {
-            @Override
-            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-                if (!name.startsWith("mbutils.modules.")) return super.loadClass(name, resolve);
-                synchronized (getClassLoadingLock(name)) {
-                    Class<?> c = findLoadedClass(name);
-                    return c != null ? c : findClass(name);
-                }
-            }
-        };
-        var list = (List<Module>) next.loadClass("mbutils.modules.All").getMethod("modules").invoke(null);
-        Clicks.clear();
-        install(list);
-        loader = next;
-        return "Loaded " + list.size() + " modules: " + list.stream().map(m -> m.name).toList();
     }
 
     /** Runs a hook on every enabled module. A module that throws is switched off instead of crashing the game. */

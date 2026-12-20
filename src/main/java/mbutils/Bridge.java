@@ -20,7 +20,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
@@ -60,12 +62,18 @@ final class Bridge {
             new java.security.SecureRandom().nextBytes(secret);
             token = HexFormat.of().formatHex(secret);
 
-            HttpServer http = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
-            http.setExecutor(Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().daemon().name("mbutils-link").unstarted(r)));
+            // After a replacement: same server, new code behind it.
+            boolean first = MbUtils.KEEP.get("link") == null;
+            if (!first) token = (String) MbUtils.KEEP.get("token");
+            HttpServer http = first ? HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0) : (HttpServer) MbUtils.KEEP.get("link");
+            if (first) http.setExecutor(Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().daemon().name("mbutils-link").unstarted(r)));
             route(http, "/state", body -> GSON.toJson(state(Minecraft.getInstance())));
-            route(http, "/reload", body -> Modules.reload(new File(body)));
+            route(http, "/reload", Bridge::reload);
             route(http, "/press", Bridge::press);
             route(http, "/exec", Bridge::exec);
+            if (!first) return;
+            MbUtils.KEEP.put("link", http);
+            MbUtils.KEEP.put("token", token);
             http.start();
 
             JsonObject link = new JsonObject();
@@ -81,6 +89,11 @@ final class Bridge {
 
     /** Every request runs on the render thread, where all client state lives. */
     private static void route(HttpServer http, String path, Handler handler) {
+        try {
+            http.removeContext(path);
+        } catch (IllegalArgumentException e) {
+            // The first time, there's none yet.
+        }
         http.createContext(path, ex -> {
             int code = 200;
             String out;
@@ -128,10 +141,26 @@ final class Bridge {
         return "Pressed " + m.name + ", " + Clicks.pending() + " clicks queued";
     }
 
+    /** Body: a folder with freshly compiled classes, all but MbUtils. */
+    private static String reload(String folder) throws Exception {
+        Map<String, byte[]> classes = new HashMap<>();
+        Path root = Path.of(folder);
+        try (var files = Files.walk(root)) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                String name = root.relativize(p).toString();
+                classes.put(name.substring(0, name.length() - 6).replace(File.separatorChar, '.'), Files.readAllBytes(p));
+            }
+        }
+        MbUtils.Code code = new MbUtils.Code(classes);
+        code.check();
+        MbUtils.replace(code, MbUtils.installed());
+        return String.valueOf(code.loadClass("mbutils.Modules").getMethod("names").invoke(null));
+    }
+
     /** Body: classes folder, newline, class name with a static run(Minecraft) method. */
     private static String exec(String body) throws Exception {
         String[] parts = body.split("\n");
-        try (var probe = new URLClassLoader(new URL[] {new File(parts[0]).toURI().toURL()}, Modules.loader)) {
+        try (var probe = new URLClassLoader(new URL[] {new File(parts[0]).toURI().toURL()}, MbUtils.code())) {
             return String.valueOf(probe.loadClass(parts[1]).getMethod("run", Minecraft.class).invoke(null, Minecraft.getInstance()));
         }
     }

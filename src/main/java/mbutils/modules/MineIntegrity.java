@@ -30,7 +30,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.waypoints.TrackedWaypoint;
 import net.neoforged.neoforge.client.event.RenderHudEvent;
-import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * How much of each mine in render distance is left. A mine is a pit with a floor and walls of one kind of note block,
@@ -80,7 +79,7 @@ public final class MineIntegrity extends Module {
 
     public MineIntegrity() {
         super("Mine integrity", "Shows how much is left of the mines around you. Checked once a minute.", false);
-        NeoForge.EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> {
+        MbUtils.listen(RenderHudEvent.Post.class, e -> {
             if (Modules.get(name) != this || !enabled || mc.player == null || mc.level != level || !Modules.allowedHere()) return;
             Vec3 me = mc.player.position();
             int y = 4;
