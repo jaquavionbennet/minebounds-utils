@@ -33,6 +33,8 @@ Auto-upgrade is off until you turn it on there.
 
 ## Install
 
+This mod is for Fabric since 1.0.0. The last version for NeoForge is [0.8.0](https://github.com/jaquavionbennet/minebounds-utils/releases/tag/v0.8.0).
+
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 or newer for Minecraft 26.4.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4 in your `mods` folder.
 3. Download `mbutils-fabric-….jar` from this repository's releases page and put it there too.
