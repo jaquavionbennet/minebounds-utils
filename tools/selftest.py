@@ -303,8 +303,8 @@ def collectibles():
 
 collectibles()
 r = probe("tools/selftest/CollectibleOwner.java")
-assert r == "crowd {}; alone {A=false}; bare 59 {A=false}; bare 60 {}; chat {B=true}; stays {B=true}; old file {A=false}", r
-print("ok: a label only counts when nobody else is there, and what the server says about the one that was clicked always does")
+assert r == "crowd {}; alone 19 {}; alone 20 {A=true}; bare 59 {A=false}; bare 60 {}; chat {B=true}; nothing clicked {}; stays {B=true}; old file {A=false}", r
+print("ok: a label that stays with nobody else there counts for good, and so does what the server says about the one that was clicked")
 
 
 def looks():

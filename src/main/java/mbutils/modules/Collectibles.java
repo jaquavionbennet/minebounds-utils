@@ -5,6 +5,7 @@ import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
@@ -29,6 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.InputEvent;
 
 /**
  * A rainbow box around every collectible the player hasn't claimed. Walls hide the boxes like they hide the collectibles: finding
@@ -37,7 +38,7 @@ import net.neoforged.fml.loading.FMLPaths;
 public final class Collectibles extends Module {
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-collectibles.json");
     private static final String FOUND = "Found a new collectible.", AGAIN = "You have already claimed this collectible.", LABEL = "ᴄʟᴀɪᴍᴇᴅ";
-    private static final int RANGE = 96, PARTS = 4, REWARD_TICKS = 20, EARLIER = 5, LABEL_RANGE = 5, OTHERS_RANGE = 10, BARE_TICKS = 60, JOINED_TICKS = 200, AIMED_TICKS = 40;
+    private static final int RANGE = 96, PARTS = 4, REWARD_TICKS = 20, EARLIER = 5, LABEL_RANGE = 5, OTHERS_RANGE = 6, LABEL_TICKS = 20, BARE_TICKS = 60, ANSWER_TICKS = 20, JOINED_TICKS = 200, AIMED_TICKS = 40;
 
     record Found(String name, Vec3 at) {
         String key() {
@@ -48,16 +49,16 @@ public final class Collectibles extends Module {
     /** What the player owns, for comparing. Balances are in the HUD's own words, like 36.4K. */
     private record Owned(String gems, String shards, Map<String, Integer> items, Set<String> lines) {}
 
-    /** True: the server said so in chat. False: only a label did, and that can be about someone else. */
+    /** True: definitely claimed, never gets a box again. False: guessed by a version before 0.7.1, and forgotten if its label turns out to be missing. */
     static Map<String, Boolean> claimed = new HashMap<>();
     /** In view of the game, not of the player. Nearest first. */
     static List<Found> open = List.of();
     private List<Found> all = List.of();
-    /** The one last under the crosshair, and for how many ticks it isn't any more. */
+    /** The one last clicked or under the crosshair, and how many ticks ago. A clicked one stays for a moment, until the server has answered. */
     private Found aimed;
-    private int since;
-    /** For how many ticks the player has been next to a claimed one that has no label. */
-    private final Map<String, Integer> bare = new HashMap<>();
+    private int since, waiting;
+    /** For how many ticks in a row one next to the player has had its label, or as a negative number, hasn't. */
+    private final Map<String, Integer> seen = new HashMap<>();
     private final List<Owned> recent = new ArrayList<>();
     private Owned before;
     /** What the HUD announced since the claim, like +12 XP. */
@@ -67,6 +68,10 @@ public final class Collectibles extends Module {
 
     public Collectibles() {
         super("Collectibles", "A glowing rainbow box around every collectible you haven't claimed yet and can see. Tells you what you got for each.", false);
+        MbUtils.listen(InputEvent.InteractionKeyMappingTriggered.class, e -> {
+            if (Modules.get("Collectibles") != this || mc.player == null || !aim()) return;
+            waiting = ANSWER_TICKS;
+        });
         try {
             if (Files.exists(FILE)) {
                 String saved = Files.readString(FILE);
@@ -94,10 +99,8 @@ public final class Collectibles extends Module {
         }
         all.removeIf(f -> boxes.stream().noneMatch(b -> near(b, f.at)));
         since++;
-        if (mc.hitResult instanceof EntityHitResult hit && hit.getEntity() instanceof Interaction) for (Found f : all) if (near(hit.getEntity().position(), f.at)) {
-            aimed = f;
-            since = 0;
-        }
+        if (waiting > 0) waiting--;
+        else aim();
         boolean news = false;
         for (Found f : all) news |= label(f, labels.stream().anyMatch(l -> near(l, f.at)));
         if (news) save();
@@ -115,21 +118,29 @@ public final class Collectibles extends Module {
         if (recent.size() > EARLIER) recent.removeFirst();
     }
 
+    private boolean aim() {
+        if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Interaction)) return false;
+        for (Found f : all) if (near(hit.getEntity().position(), f.at)) {
+            aimed = f;
+            since = 0;
+            return true;
+        }
+        return false;
+    }
+
     /**
      * The server shows a label on a claimed one within about 4 blocks. Once, after rejoining, there was one on a collectible that could still be claimed.
-     * So it only counts after a while, and when there's nobody else it could be about. And next to one without a label, an earlier label is forgotten.
+     * So it only counts a while after joining, if it stays, and when there's nobody else it could be about. Then it counts for good.
      */
     private boolean label(Found f, boolean there) {
         if (mc.player.tickCount < JOINED_TICKS || mc.player.position().distanceTo(f.at) > LABEL_RANGE || mc.level.players().stream().anyMatch(p -> p != mc.player && p.position().distanceTo(f.at) < OTHERS_RANGE)) {
-            bare.remove(f.key());
+            seen.remove(f.key());
             return false;
         }
-        if (there) {
-            bare.remove(f.key());
-            return claimed.putIfAbsent(f.key(), false) == null;
-        }
-        if (mc.player.position().distanceTo(f.at) > LABEL_RANGE / 2.0 || claimed.getOrDefault(f.key(), true) || bare.merge(f.key(), 1, Integer::sum) < BARE_TICKS) return false;
-        bare.remove(f.key());
+        if (claimed.getOrDefault(f.key(), false)) return false;
+        if (there) return seen.merge(f.key(), 1, (n, one) -> Math.max(n, 0) + 1) >= LABEL_TICKS && claimed.put(f.key(), true) != Boolean.TRUE;
+        if (mc.player.position().distanceTo(f.at) > LABEL_RANGE / 2.0 || !claimed.containsKey(f.key()) || seen.merge(f.key(), -1, (n, one) -> Math.min(n, 0) - 1) > -BARE_TICKS) return false;
+        seen.remove(f.key());
         claimed.remove(f.key());
         return true;
     }
@@ -162,8 +173,8 @@ public final class Collectibles extends Module {
     @Override
     public void onChat(String text) {
         if (!text.endsWith(FOUND) && !text.endsWith(AGAIN) || Chat.kind(text) != Chat.Kind.OTHER && Chat.kind(text) != Chat.Kind.NOTICE) return;
-        Vec3 eye = mc.player.getEyePosition();
-        Found f = aimed != null && since < AIMED_TICKS ? aimed : Stream.concat(open.stream(), all.stream()).filter(o -> o.at.distanceTo(eye) < 6).findFirst().orElse(null);
+        waiting = 0;
+        Found f = since < AIMED_TICKS ? aimed : null; // Not the nearest one: what's stored here is never asked about again.
         if (f != null) {
             claimed.put(f.key(), true);
             save();
@@ -218,7 +229,9 @@ public final class Collectibles extends Module {
 
     private static void save() {
         try {
-            Files.writeString(FILE, new Gson().toJson(claimed));
+            Path part = FILE.resolveSibling(FILE.getFileName() + ".part"); // So that a crash can't leave half a list.
+            Files.writeString(part, new Gson().toJson(claimed));
+            Files.move(part, FILE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             MbUtils.LOG.error("Could not save {}", FILE, e);
         }

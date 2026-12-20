@@ -12,7 +12,7 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | Backpack overlay | | What's in your backpack, beside the hotbar. The barrier is the space left. |
 | Mine integrity | | How much is left of the mines around you, checked once a minute. |
 | NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
-| Collectibles | | A glowing rainbow box around every collectible you haven't claimed yet. Walls still hide them: finding them is up to you. When you claim one, a message says what you got. |
+| Collectibles | | A glowing rainbow box around every collectible you haven't claimed yet. Walls still hide them: finding them is up to you. When you claim one, a message says what you got, and it's stored so that it never gets a box again. |
 | Pickaxe looks | O | Free looks for your pickaxe, made with shaders: 14 coatings, 5 effects and 12 colors to mix, from armament haki with black lightning to a hologram. Only on your own pickaxes. Other players see it if they have this mod and you turn on "Others can see it". |
 | Build stats | K | Your XP, shards and gems per minute of mining, and a leaderboard of the best builds from everyone who shares theirs. |
 | Leaderboard | J | The server's leaderboards as one long list instead of 4 rows at a time: players, guilds or your guild, all time or weekly. Your own row is highlighted. |

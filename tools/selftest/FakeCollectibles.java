@@ -52,7 +52,7 @@ public class FakeCollectibles {
             var m = mbutils.Modules.get("Collectibles");
             switch (tick++) {
                 case 45 -> { System.setProperty("mbutils.collectibles", "before " + open(m)); gems(mc, "36.2K"); command(mc, "give @a golden_carrot 3"); } // The reward can come first.
-                case 47 -> { m.onChat("ꑕ Found a new collectible."); System.setProperty("mbutils.collectibles", System.getProperty("mbutils.collectibles") + "\nafter "); }
+                case 47 -> { aim(m); m.onChat("ꑕ Found a new collectible."); System.setProperty("mbutils.collectibles", System.getProperty("mbutils.collectibles") + "\nafter "); }
                 case 49 -> System.setProperty("mbutils.collectibles", System.getProperty("mbutils.collectibles") + open(m));
                 case 80 -> {
                     set(m);
@@ -60,7 +60,7 @@ public class FakeCollectibles {
                 }
                 case 85 -> gems(mc, "36.4K"); // Or after.
                 case 110 -> { gems(mc, "101K"); set(m); }
-                case 120 -> m.onChat("ꑕ Found a new collectible."); // Too rounded to show 200.
+                case 120 -> { aim(m); m.onChat("ꑕ Found a new collectible."); } // Too rounded to show 200.
                 case 150 -> { set(m); m.onChat("ꑕ Found a new collectible."); }
                 case 155 -> gems(mc, "101K", "+200_Gems", "+50_XP"); // The server says it itself.
                 case 180 -> { mc.gui.hud.getBossOverlay().reset(); System.setProperty("mbutils.collectibles", "done\n" + System.getProperty("mbutils.collectibles")); }
@@ -77,8 +77,12 @@ public class FakeCollectibles {
             return names.toString();
         } catch (Exception e) { return e.toString(); }
     }
+    /** As if the one with a box was just clicked. */
+    static void aim(Object m) {
+        try { field(m, "aimed").set(m, ((List<?>) field(m, "open").get(null)).get(0)); field(m, "since").set(m, 0); } catch (Exception e) { throw new IllegalStateException(e); }
+    }
     /** The claimed one again, as if it were a new one. */
     static void set(Object m) {
-        try { ((Map<?, ?>) field(m, "claimed").get(null)).clear(); m.getClass().getMethod("onTick").invoke(m); } catch (Exception e) { throw new IllegalStateException(e); }
+        try { ((Map<?, ?>) field(m, "claimed").get(null)).clear(); m.getClass().getMethod("onTick").invoke(m); aim(m); } catch (Exception e) { throw new IllegalStateException(e); }
     }
 }

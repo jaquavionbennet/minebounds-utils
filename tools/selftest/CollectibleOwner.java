@@ -8,6 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /** Who a collectible belongs to: A is next to the player, B is the one that was clicked. */
+@SuppressWarnings("unchecked")
 public class CollectibleOwner {
     static Object m;
     static Field field(String n) throws Exception { Field f = m.getClass().getDeclaredField(n); f.setAccessible(true); return f; }
@@ -30,8 +31,12 @@ public class CollectibleOwner {
         label.invoke(m, a, true);
         String r = "crowd " + show();
         mc.level.removeEntity(other.getId(), Entity.RemovalReason.DISCARDED);
+        for (int i = 0; i < 19; i++) label.invoke(m, a, true);
+        r += "; alone 19 " + show();
         label.invoke(m, a, true);
-        r += "; alone " + show();
+        for (int i = 0; i < 80; i++) label.invoke(m, a, false); // For good.
+        r += "; alone 20 " + show();
+        ((Map<String, Boolean>) claimed()).put("A" + claimed().keySet().iterator().next().toString().substring(1), false); // A guess of an old version.
         for (int i = 0; i < 59; i++) label.invoke(m, a, false);
         r += "; bare 59 " + show();
         label.invoke(m, a, false);
@@ -41,6 +46,11 @@ public class CollectibleOwner {
         field("since").set(m, 5);
         ((mbutils.Module) m).onChat("ꑔ You have already claimed this collectible.");
         r += "; chat " + show();
+        claimed().clear();
+        field("since").set(m, 500);
+        ((mbutils.Module) m).onChat("ꑔ You have already claimed this collectible.");
+        r += "; nothing clicked " + show();
+        field("since").set(m, 5);
         Object close = c.newInstance("B", me.add(1, 0.5, 0)); // Being next to it without a label doesn't undo that.
         claimed().clear();
         field("aimed").set(m, close);
