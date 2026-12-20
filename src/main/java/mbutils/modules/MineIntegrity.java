@@ -43,6 +43,8 @@ public final class MineIntegrity extends Module {
     /** The labels above the pits are written with the server's own letters: A to Z, then 0 to 9. */
     private static final char FONT_A = '\uAA69', FONT_0 = FONT_A + 26;
     private static final Pattern LABEL = Pattern.compile("^MINE\\W*(\\d+)$");
+    /** Some mines are only open for a while. Their sign has the name in one line, and "OPEN FOR: 19:01" in the last. */
+    private static final Pattern TIMER = Pattern.compile("([A-Z][A-Z ]*): ((?:\\d+:)?\\d+:\\d\\d)$");
 
     /** A mine's box, floor and wall top included, and the percentage of the space inside that still has blocks. */
     record Mine(int left, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
@@ -71,6 +73,9 @@ public final class MineIntegrity extends Module {
     private final Map<Long, String> numbers = new HashMap<>();
     private final Map<Long, Letter> letters = new HashMap<>();
     private record Letter(String letter, double distance) {}
+    /** What the signs of timed mines say, also by corner. They count on here when the sign is out of view. */
+    private final Map<Long, Timer> timers = new HashMap<>();
+    private record Timer(String name, String what, long end) {}
 
     private volatile List<Mine> mines = List.of();
     private volatile long checkedAt;
@@ -88,7 +93,12 @@ public final class MineIntegrity extends Module {
                 String left = m.left + "% ";
                 // Red when empty, green when full.
                 e.getGuiGraphics().text(mc.font, left, 4, y, 0xFF000000 | Mth.hsvToRgb(m.left / 300f, 0.7f, 1), true);
-                e.getGuiGraphics().text(mc.font, title(m) + "  " + where, 4 + mc.font.width("100% "), y, 0xFFFFFFFF, true);
+                int x = 4 + mc.font.width("100% ");
+                String text = title(m) + "  " + where;
+                e.getGuiGraphics().text(mc.font, text, x, y, 0xFFFFFFFF, true);
+                Timer timer = timers.get(m.corner());
+                long seconds = timer == null ? 0 : Math.ceilDiv(timer.end - System.currentTimeMillis(), 1000);
+                if (seconds > 0) e.getGuiGraphics().text(mc.font, timer.what + " " + time(seconds), x + mc.font.width(text + "  "), y, seconds <= 60 ? 0xFFFF6B6B : 0xFFFFD36B, true);
                 y += 11;
             }
             if (y > 4) e.getGuiGraphics().text(mc.font, "checked " + (System.currentTimeMillis() - checkedAt) / 1000 + "s ago", 4, y, 0xFFAAAAAA, true);
@@ -105,6 +115,7 @@ public final class MineIntegrity extends Module {
 
     /** Like "Mine G 2": the letter from the locator bar, or else from /worldmap, and the number on the pit's label. */
     private String title(Mine m) {
+        if (timers.get(m.corner()) instanceof Timer t) return t.name;
         Letter letter = letters.get(m.corner());
         String mine = letter != null ? "Mine " + letter.letter : MapFinder.places.stream().filter(p -> p.mine() || p.label != null).filter(p -> Math.hypot(p.x - m.x(), p.z - m.z()) < 75)
                 .min(Comparator.comparingDouble(p -> Math.hypot(p.x - m.x(), p.z - m.z()))).map(MapFinder.Place::title).orElse("Mine");
@@ -148,6 +159,27 @@ public final class MineIntegrity extends Module {
         }
     }
 
+    private void readTimers() {
+        for (Entity e : level.entitiesForRendering()) {
+            if (!(e instanceof Display.TextDisplay t) || t.textRenderState() == null) continue;
+            String text = t.textRenderState().text().getString();
+            Matcher timer = TIMER.matcher(text);
+            String name = text.lines().map(l -> AutoUpgrade.visible(l).strip()).filter(l -> l.matches("[A-Za-z][A-Za-z' -]+")).findFirst().orElse(null);
+            if (name == null || !timer.find()) continue;
+            long seconds = 0;
+            for (String part : timer.group(2).split(":")) seconds = seconds * 60 + Long.parseLong(part);
+            long end = System.currentTimeMillis() + seconds * 1000;
+            Timer now = new Timer(name, timer.group(1).toLowerCase(Locale.ROOT), end);
+            mines.stream().filter(m -> e.getX() > m.minX && e.getX() < m.maxX + 1 && e.getZ() > m.minZ && e.getZ() < m.maxZ + 1).min(Comparator.comparingDouble(m -> m.distance(e.position())))
+                    // The sign is up to a second behind. Keeping the old end while it still fits stops the time from jumping.
+                    .ifPresent(m -> timers.merge(m.corner(), now, (a, b) -> a.what.equals(b.what) && Math.abs(a.end - b.end) < 2000 ? a : b));
+        }
+    }
+
+    static String time(long seconds) {
+        return seconds >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
     @Override
     public void onTick() {
         long now = System.currentTimeMillis();
@@ -156,8 +188,10 @@ public final class MineIntegrity extends Module {
             mines = List.of();
             numbers.clear();
             letters.clear();
+            timers.clear();
             next = now + AFTER_JOINING_MS; // The chunks are still coming in.
         }
+        if (mc.player.tickCount % 20 == 0 && Modules.allowedHere()) readTimers();
         if (now < next || !Modules.allowedHere()) return;
         next = now + EVERY_MS;
         Long2ObjectMap<LevelChunk> chunks = new Long2ObjectOpenHashMap<>();

@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -19,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
@@ -40,10 +42,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 
 /**
  * Colored crumbs on the ground from the player to every NPC in the spawn area, along ground you can walk.
- * Trails that share a way take turns with their crumbs, and each gets its name where it goes off alone.
+ * Trails that share a way take turns with their crumbs. The names stand in a circle around the player, each in its NPC's direction.
  * NPCs are learned from the labels above them, which the server only sends when they're near.
  */
 public final class NpcTrails extends Module {
@@ -54,6 +57,10 @@ public final class NpcTrails extends Module {
     /** Crumbs fade out between these distances, and lie this many steps apart. */
     private static final int FADE = 22, VISIBLE = 40, EVERY = 3;
     private static final int MAX_STEPS = 300_000;
+    /** The circle of names, in blocks: how far away, how high above the eyes, and from one row to the next. */
+    private static final double CIRCLE = 6, ABOVE = 0.9, ROW = 0.32, GAP = 0.25;
+    private static final int ROWS = 6;
+    private static final float SCALE = 0.4f;
     /** "Tessa" over "Guide". Signs, pets and price boards have numbers, more lines or the server's own letters. */
     private static final Pattern LABEL = Pattern.compile("^([A-Za-z?][A-Za-z?' .-]{1,20})\n([A-Za-z][A-Za-z' &-]{2,24})$");
     private static final List<Npc> KNOWN = List.of(
@@ -63,7 +70,10 @@ public final class NpcTrails extends Module {
             new Npc("Hela", "Tailor", -45.7, 119.6, 286.8), new Npc("Sawyer", "Furnisher", 50.4, 119.9, 199.5),
             new Npc("Ol'dur", "Construct", -46.7, 122.9, 255.1), new Npc("Bjorn", "Blacksmith", 76.3, 120.3, 252.4),
             new Npc("Reginald", "Stock Market", 90.6, 119.8, 292.8), new Npc("Orin", "Architect", 118.0, 119.6, 253.5),
-            new Npc("Skeeves", "Collector", 86.8, 120.9, 309.9));
+            new Npc("Skeeves", "Collector", 86.8, 120.9, 309.9),
+            new Npc("Jasper", "Pets", 112.8, 119.8, 175.3), new Npc("Percy", "Pack Warden", 136.0, 117.7, 249.0),
+            new Npc("Vellius", "Scavenger", 136.5, 117.9, 285.4), new Npc("Ruth", "Trapper", -9.3, 122.3, 194.6),
+            new Npc("Boomer", "MineBombs", -42.5, 119.8, 332.6));
 
     /** The position is the label's, about two blocks above the NPC's feet. */
     record Npc(String name, String role, double x, double y, double z) {
@@ -76,8 +86,13 @@ public final class NpcTrails extends Module {
         }
     }
 
-    /** Crumb or name tag. No text: a crumb. */
-    record Mark(Vec3 at, int color, String text) {}
+    /** A crumb. */
+    record Mark(Vec3 at, int color) {}
+
+    /** A name in the circle: its direction and width as angles, how far it's pushed aside, and the row it's in, from the bottom. */
+    record Tag(int npc, double angle, double width, double aside, int row) {}
+
+    private enum Shown { ALL, NAMES, NONE }
 
     static List<Npc> npcs = new ArrayList<>(KNOWN);
     private volatile List<Mark> marks = List.of();
@@ -85,11 +100,20 @@ public final class NpcTrails extends Module {
     private Vec3 from;
     private long searchedAt;
     private ClientLevel level;
-    private boolean hidden;
+    private Shown shown = Shown.ALL;
+    /** How high and how far aside each name is right now, so that it glides to another place. */
+    private final Map<String, Vec3> places = new HashMap<>();
+    private long drawnAt;
 
     public NpcTrails() {
-        super("NPC trails", "Colored trails on the ground to every NPC in the spawn area. The key shows or hides them.", false);
+        super("NPC trails", "Colored trails to every NPC in the spawn area, and their names in a circle around you. The key switches between both, only the names, and nothing.", false);
         key = InputConstants.getKey("key.keyboard.n");
+        MbUtils.listen(ExtractLevelRenderStateEvent.class, e -> {
+            if (Modules.get(name) != this || !enabled || shown == Shown.NONE || mc.player == null || !here()) return;
+            try (var now = mc.levelRenderer.collectPerFrameRenderThreadGizmos()) {
+                names(e.getCamera().position());
+            }
+        });
         try {
             if (Files.exists(FILE)) {
                 List<Npc> learned = new Gson().fromJson(Files.readString(FILE), new TypeToken<ArrayList<Npc>>() {}.getType());
@@ -102,8 +126,12 @@ public final class NpcTrails extends Module {
 
     @Override
     public void onPress() {
-        hidden = !hidden;
-        Modules.say(hidden ? "NPC trails hidden." : "NPC trails shown.");
+        shown = Shown.values()[(shown.ordinal() + 1) % Shown.values().length];
+        Modules.say(shown == Shown.ALL ? "NPC trails and names shown." : shown == Shown.NAMES ? "Only NPC names shown." : "NPC trails and names hidden.");
+    }
+
+    private static boolean here() {
+        return Modules.allowedHere() && mc.level.dimension() == Level.OVERWORLD && !MapFinder.mapOpen() && mc.player.position().subtract(center).horizontalDistance() <= RADIUS;
     }
 
     @Override
@@ -114,9 +142,9 @@ public final class NpcTrails extends Module {
             from = null;
         }
         Vec3 me = mc.player.position();
-        if (!Modules.allowedHere() || level.dimension() != Level.OVERWORLD || MapFinder.mapOpen() || me.subtract(center).horizontalDistance() > RADIUS) return;
+        if (!here()) return;
         if (mc.player.tickCount % 20 == 0) readLabels();
-        if (hidden) return;
+        if (shown != Shown.ALL) return;
         draw(me);
         long now = System.currentTimeMillis();
         if (searching || now - searchedAt < 500 || from != null && from.distanceTo(me) < 3 && now - searchedAt < 10_000) return;
@@ -145,9 +173,42 @@ public final class NpcTrails extends Module {
             double d = m.at.distanceTo(me);
             if (d < 1.5 || d > VISIBLE) continue;
             int alpha = (int) (255 * Math.min(1, (VISIBLE - d) / (VISIBLE - FADE)));
-            if (m.text != null) Gizmos.billboardText(m.text, m.at.add(0, 0.9, 0), TextGizmo.Style.forColorAndCentered(alpha << 24 | m.color).withScale(0.3f));
-            else Gizmos.circle(m.at, 0.13f, GizmoStyle.fill(alpha * 4 / 5 << 24 | m.color));
+            Gizmos.circle(m.at, 0.13f, GizmoStyle.fill(alpha * 4 / 5 << 24 | m.color));
         }
+    }
+
+    private void names(Vec3 eye) {
+        long now = System.nanoTime();
+        double step = Math.min(1, (now - drawnAt) / 150_000_000.0);
+        drawnAt = now;
+        for (Tag t : circle(eye, npcs)) {
+            Vec3 place = places.merge(npcs.get(t.npc).title(), new Vec3(t.aside, t.row * ROW, 0), (was, to) -> was.lerp(to, step));
+            double angle = t.angle + place.x;
+            Gizmos.billboardText(npcs.get(t.npc).title(), eye.add(Math.cos(angle) * CIRCLE, ABOVE + place.y, Math.sin(angle) * CIRCLE),
+                    TextGizmo.Style.forColorAndCentered(0xFF000000 | color(t.npc)).withScale(SCALE)).setAlwaysOnTop();
+        }
+    }
+
+    /** Everyone in their own direction. The nearest get the bottom row, and whoever would overlap goes a row up, or aside once the rows are full. */
+    static List<Tag> circle(Vec3 eye, List<Npc> npcs) {
+        List<Tag> tags = new ArrayList<>();
+        IntStream.range(0, npcs.size()).boxed().sorted(Comparator.comparingDouble(i -> Math.hypot(npcs.get(i).x - eye.x, npcs.get(i).z - eye.z))).forEach(i -> {
+            Npc n = npcs.get(i);
+            double angle = Math.atan2(n.z - eye.z, n.x - eye.x), width = (mc.font.width(n.title()) * SCALE / 16 + GAP) / CIRCLE;
+            for (int j = 0; ; j++) { // 0, then a degree to one side, to the other, 2 degrees...
+                double aside = Math.toRadians(j % 2 == 0 ? j / 2 : -(j + 1) / 2);
+                int row = IntStream.range(0, ROWS).filter(r -> !taken(tags, r, angle + aside, width)).findFirst().orElse(-1);
+                // ponytail: past half a turn the circle is full, at about 80 names, and they'd overlap.
+                if (row < 0 && j < 360) continue;
+                tags.add(new Tag(i, angle, width, aside, Math.max(row, 0)));
+                break;
+            }
+        });
+        return tags;
+    }
+
+    private static boolean taken(List<Tag> tags, int row, double angle, double width) {
+        return tags.stream().anyMatch(t -> t.row == row && Math.abs(Math.IEEEremainder(t.angle + t.aside - angle, 2 * Math.PI)) < (t.width + width) / 2);
     }
 
     private void readLabels() {
@@ -316,19 +377,14 @@ public final class NpcTrails extends Module {
             List<Mark> marks = new ArrayList<>();
             for (int i = 0; i < ways.size(); i++) {
                 List<Long> way = ways.get(i);
-                boolean named = way.size() < 6;
                 for (int j = 0; j < way.size(); j++) {
                     long p = way.get(j);
                     List<Integer> sharing = users.get(p);
-                    if (!named && sharing.size() == 1 && j >= 4) {
-                        marks.add(new Mark(middle(p), color(i), npcs.get(i).title()));
-                        named = true;
-                    }
                     int n = left.get(p);
                     if (n < 2 || n % EVERY != 0 || sharing.get(n / EVERY % sharing.size()) != i) continue;
                     // Between its neighbors, so corners look round.
                     Vec3 at = middle(p), next = middle(way.get(Math.min(j + 1, way.size() - 1))), last = middle(way.get(Math.max(j - 1, 0)));
-                    marks.add(new Mark(new Vec3((at.x * 2 + next.x + last.x) / 4, at.y, (at.z * 2 + next.z + last.z) / 4), color(i), null));
+                    marks.add(new Mark(new Vec3((at.x * 2 + next.x + last.x) / 4, at.y, (at.z * 2 + next.z + last.z) / 4), color(i)));
                 }
             }
             return marks;

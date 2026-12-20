@@ -29,7 +29,7 @@ public class FakeGuild implements DialogConnectionAccess {
     volatile List<String> members;
     volatile String online = "1,2,3", vault = "356,115";
     String board = "Guild Xp";
-    boolean mine = true;
+    boolean mine = true, logOpens = true;
     int at;
     volatile boolean done;
     FakeGuild(Minecraft mc) { this.mc = mc; members = List.of(mc.player.getScoreboardName(), "Player_2", "Player_3", "Player_4", "Player_5", "Player_6"); }
@@ -47,6 +47,7 @@ public class FakeGuild implements DialogConnectionAccess {
         asked.add(c);
         e.setCanceled(true);
         if (c.startsWith("leaderboard")) { mc.execute(this::show); return; }
+        if (c.equals("guild logs")) { if (logOpens) mc.execute(() -> showLog("all", 1)); return; }
         var box = new SimpleContainer(54);
         if (c.equals("guild")) box.setItem(4, item("Test Guild", "ᴏᴡɴᴇʀ:Player_2", "ᴍᴇᴍʙᴇʀꜱ:6/20", "ᴠᴀᴜʟᴛ:ꑛ" + vault, "ʏᴏᴜʀ ʀᴀɴᴋ:Recruit"));
         else {
@@ -54,6 +55,20 @@ public class FakeGuild implements DialogConnectionAccess {
             box.setItem(40, item("ᴍᴇᴍʙᴇʀꜱ", "ᴍᴇᴍʙᴇʀꜱ:6/20"));
         }
         e.getExecutionContext().getServer().getPlayerList().getPlayers().getFirst().openMenu(new SimpleMenuProvider((id, inv, pl) -> ChestMenu.sixRows(id, inv, box), Component.literal("x")));
+    }
+
+    /** The log like the server's: a filter, and older pages until there are none. A page shows the 2 newest entries left. */
+    void showLog(String filter, int page) {
+        String me = mc.player.getScoreboardName();
+        List<String> all = List.of("Rank changes  Player_2 set " + me + " to Member", "Deposits  " + me + " deposited \uA45B85,000", "Withdrawals  Player_3 withdrew \uA45B1,500", "Deposits  Player_3 deposited \uA45B1,000",
+                "Deposits  " + me + " deposited \uA45B50", "Deposits  Gone_1 deposited \uA45B9,999", "Withdrawals  " + me + " withdrew \uA45B50", "Upgrades  Player_2 raised the size to 25 for \uA45B250,000");
+        List<String> rows = all.stream().filter(l -> filter.equals("all") || l.startsWith(filter.equals("deposit") ? "Deposits" : "Withdrawals")).toList();
+        var text = new StringBuilder();
+        for (String l : rows.subList(page * 2 - 2, Math.min(rows.size(), page * 2))) text.append(text.isEmpty() ? "" : "\n").append("20 Dec 11:04  ").append(l).append(".");
+        String button = "{'label':'%s','action':{'type':'minecraft:dynamic/custom','id':'paper:dialog_click_callback','additions':{'to':'%s'}}}";
+        String json = ("{'type':'minecraft:multi_action','title':'Guild Logs','after_action':'none','pause':false,'body':[{'type':'minecraft:plain_message','contents':'Showing x'},{'type':'minecraft:plain_message','contents':'" + text.toString().replace("\n", "\\n")
+                + "'}],'actions':[" + button.formatted("Apply filter", "1") + (page * 2 < rows.size() ? "," + button.formatted("Older \u2192", "" + (page + 1)) : "") + "]}").replace('\'', '"');
+        mc.gui.setScreen(DialogScreens.createFromData(Dialog.DIRECT_CODEC.parse(mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(json)).getOrThrow(), null, this));
     }
 
     void show() {
@@ -77,6 +92,12 @@ public class FakeGuild implements DialogConnectionAccess {
     }
 
     @Override public void sendCustomAction(Identifier id, Optional<Tag> payload) {
+        if (payload.get() instanceof net.minecraft.nbt.CompoundTag t && t.contains("filter")) {
+            String filter = t.getStringOr("filter", ""), to = t.getStringOr("to", "");
+            asked.add(filter + to);
+            CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS).execute(() -> mc.execute(() -> showLog(filter, Integer.parseInt(to))));
+            return;
+        }
         String key = payload.get().toString().replaceAll("^\\D*?(-?\\d+).*", "$1"), what = IDS.getOrDefault(key, "?" + key);
         asked.add(what);
         CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS).execute(() -> mc.execute(() -> {
@@ -105,7 +126,7 @@ public class FakeGuild implements DialogConnectionAccess {
         for (Object m : (List<?>) sorted.invoke(null, get(Class.forName("mbutils.modules.GuildMenu", true, s.getClass().getClassLoader()), null, "last"))) {
             var value = s.getClass().getDeclaredMethod("value", m.getClass(), int.class);
             value.setAccessible(true);
-            for (int c = 0; c < 6; c++) o.append(value.invoke(null, m, c)).append(c < 5 ? "," : ";");
+            for (int c = 0; c < 7; c++) o.append(value.invoke(null, m, c)).append(c < 6 ? "|" : ";");
         }
         return o.toString().replace(mc.player.getScoreboardName(), "ME") + get(s.getClass(), s, "note");
     }
@@ -137,7 +158,7 @@ public class FakeGuild implements DialogConnectionAccess {
             if (g.done) return;
             try {
                 wait++;
-                boolean read = mc.gui.screen() != null && mc.gui.screen().getClass().getSimpleName().equals("GuildMembersScreen") && (int) get(mc.gui.screen().getClass(), mc.gui.screen(), "board") == 3;
+                boolean read = mc.gui.screen() != null && mc.gui.screen().getClass().getSimpleName().equals("GuildMembersScreen") && (int) get(mc.gui.screen().getClass(), mc.gui.screen(), "board") == 4;
                 if (step == 0 && read) {
                     r.add(table(mc));
                     r.add(String.join(" ", g.asked));
@@ -164,14 +185,30 @@ public class FakeGuild implements DialogConnectionAccess {
                     step++; wait = 0;
                 } else if (step == 2 && wait == 20) {
                     r.add("asked " + g.asked.size());
+                    // A rank that can't open the log: no numbers, a note, and no second try.
+                    var c = Class.forName("mbutils.modules.GuildMembersScreen", true, table.getClass().getClassLoader());
+                    ((Map<?, ?>) get(c, null, "values")).clear();
+                    g.logOpens = false;
+                    g.asked.clear();
+                    table.onPress();
+                    step++;
+                } else if (step == 3 && read) {
+                    r.add("refused: " + table(mc).split(";")[0] + " " + get(mc.gui.screen().getClass(), mc.gui.screen(), "note"));
+                    mc.gui.setScreen(null);
+                    table.onPress();
+                    step++;
+                } else if (step == 4 && read) {
+                    r.add("asked for the log " + Collections.frequency(g.asked, "guild logs"));
+                    mc.gui.setScreen(null);
                     g.end(String.join("\n", r), alerts, discord);
-                } else if (wait > 500) g.end(r + "\nstuck at " + step + " " + table(mc) + g.asked, alerts, discord);
+                } else if (wait > 900) g.end(r + "\nstuck at " + step + " " + table(mc) + g.asked, alerts, discord);
             } catch (Exception x) { g.end(r + "\nstep " + step + " " + x, alerts, discord); }
         });
         return "started";
     }
     void end(String result, mbutils.Module alerts, mbutils.Module discord) {
         done = true;
+        try { var f = Class.forName("mbutils.modules.GuildMembersScreen", true, alerts.getClass().getClassLoader()).getDeclaredField("refused"); f.setAccessible(true); f.set(null, null); } catch (Exception x) { result += x; }
         alerts.enabled = oldOn;
         try { set(discord, "guild", oldGuild); } catch (Exception x) { result += x; }
         System.setProperty("mbutils.guild", result);

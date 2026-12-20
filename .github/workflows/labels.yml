@@ -18,6 +18,7 @@ jobs:
       - run: |
           label() { gh label create "$1" --color "$2" --description "$3" --force; }
           label "auto-upgrade" 1d76db "Feature: buying enchant upgrades"
+          label "enchant presets" 1d76db "Feature: saved sets of enchants"
           label "map finder" 1d76db "Feature: searching the world map"
           label "backpack overlay" 1d76db "Feature: backpack contents next to the hotbar"
           label "mine integrity" 1d76db "Feature: how much of a mine is left"
@@ -33,6 +34,8 @@ jobs:
           label "chat colors" 1d76db "Feature: colored guild and private messages"
           label "discord status" 1d76db "Feature: the card on Discord profiles"
           label "hide players" 1d76db "Feature: hiding other players"
+          label "block particles" 1d76db "Feature: particles of breaking blocks off"
+          label "treasure maps" 1d76db "Feature: number of blocks on treasure maps"
           label "queue alert" 1d76db "Feature: a notification when the queue is over"
           label "patching" 1d76db "Feature: loading a newer version while playing"
           label "auto-rejoin" 1d76db "Feature: rejoining a full server"
@@ -52,5 +55,5 @@ jobs:
         run: |
           chosen=$(printf '%s' "$BODY" | tr -d '\r' | awk '/^### Feature$/ {f=1; next} f && NF {print tolower($0); exit}')
           case "$chosen" in
-            auto-upgrade|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|collectibles|"pickaxe looks"|"build stats"|leaderboard|"guild members"|"guild alerts"|"chat history"|"chat tabs"|"chat colors"|"discord status"|"hide players"|"queue alert"|patching|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
+            auto-upgrade|"enchant presets"|"map finder"|"backpack overlay"|"mine integrity"|"npc trails"|collectibles|"pickaxe looks"|"treasure maps"|"build stats"|leaderboard|"guild members"|"guild alerts"|"chat history"|"chat tabs"|"chat colors"|"discord status"|"hide players"|"block particles"|"queue alert"|patching|auto-rejoin) gh issue edit "$NUMBER" --add-label "$chosen" ;;
           esac

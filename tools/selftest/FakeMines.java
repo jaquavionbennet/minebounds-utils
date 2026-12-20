@@ -29,6 +29,8 @@ public class FakeMines {
             // Two that share a wall, one deeper, the first with a label.
             pit(l, at.offset(31, -4, 20), Blocks.STONE.defaultBlockState(), 14, 7, false);
             pit(l, at.offset(20, 0, 20), Blocks.STONE.defaultBlockState(), 10, 2, false);
+            mc.getSingleplayerServer().getCommands().performPrefixedCommand(mc.getSingleplayerServer().createCommandSourceStack(), // A timed one.
+                    "summon text_display " + (at.getX() + 5) + " 165 " + (at.getZ() - 27) + " {Tags:[\"timed\"],text:{text:\"\uE103\uE102\uAAA5\nOld Man's Grotto\n\u0280\u1D07: 1\nOPEN FOR: 1:02:05\"}}");
             mc.getSingleplayerServer().getCommands().performPrefixedCommand(mc.getSingleplayerServer().createCommandSourceStack(),
                     "summon text_display " + (at.getX() + 25) + " 165 " + (at.getZ() + 25) + " {text:{text:\"\uAA75\uAA71\uAA76\uAA6D\uAA90\uAA85\"}}");
         });

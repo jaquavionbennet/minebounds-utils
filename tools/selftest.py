@@ -133,6 +133,7 @@ def enchants():
         # Magnetic goes first although it has the highest level, and again once it's cheaper than the rest
         "cheapest: magnetic modify upgrades BUY(magnetic 1250) vein vein modify upgrades BUY(vein 1350) magnetic magnetic modify upgrades BUY(magnetic 1400) [on] left 1000 [lowest price first]",
         "level again: []",
+        "loaded with the menu open: /enchants vein modify upgrades BUY(vein 1350) [on]",
     ], r
     print("ok: auto-upgrade buys the lowest level or lowest price with the menu open or hidden, waits when short, stops when refused or maxed")
 
@@ -171,15 +172,16 @@ def fake(name):
 def guild():
     r = fake("Guild")
     lines = r.splitlines()
-    row = "{},{},19 Dec 2026,0,{},{};"
-    assert lines[0] == "".join(row.format(n, "Owner" if n == "Player_2" else "Member", v, v) for n, v in
+    row = "{}|{}|19 Dec 2026|0|{}|{}|{};"
+    assert lines[0] == "".join(row.format(n, "Owner" if n == "Player_2" else "Member", v, v, {"ME": "85,000", "Player_3": "-500"}.get(n, 0)) for n, v in
                                [("ME", 994), ("Player_2", 995), ("Player_3", 996), ("Player_4", 997), ("Player_5", 998), ("Player_6", 999)]), r
-    assert lines[1] == "guild guild members leaderboard myguild down change Gems mine down change Xp mine down", r
+    assert lines[1] == "guild guild members leaderboard myguild down change Gems mine down change Xp mine down guild logs deposit1 deposit2 withdraw1", r
     assert lines[3] == "away: 60 0", r  # standing still for long asks for nothing
     assert lines[4] == "guild guild members, screen null", r  # read without showing the menus
     assert lines[5] == "said Player_4 is online.|Player_7 joined the guild.|Player_2 left the guild.|vault +500 gems, now 356,615.|", r
     assert lines[6] == "asked 2", r
-    print("ok: the guild table joins the members menu with three boards, and changes in the guild are told once")
+    assert lines[7].startswith("refused: ME|Member|19 Dec 2026|-|-|-|- The guild log didn't open") and lines[8] == "asked for the log 1", r
+    print("ok: the guild table joins the members menu with three boards and the vault's log, and changes in the guild are told once")
 
 
 guild()
@@ -267,8 +269,8 @@ def mines():
         time.sleep(0.5)
     time.sleep(1)  # the check runs beside the game
     r = probe("tools/selftest/FakeMinesResult.java")
-    assert r == "[0% Mine G, 20% Mine G 2, 30% Mine G, 50% Mine G] next in a minute", r  # not the one with a gap, nor the one full of note blocks
-    print("ok: closed mines are measured once a minute and named, also when they share a wall; light blocks count as empty")
+    assert r == "[0% Old Man's Grotto, 20% Mine G 2, 30% Mine G, 50% Mine G, open for 1:02:05 1:01 true] next in a minute", r  # not the one with a gap, nor the one full of note blocks
+    print("ok: closed mines are measured once a minute and named, also when they share a wall; light blocks count as empty; a timed one has its name and time left")
 
 
 mines()
@@ -276,12 +278,12 @@ mines()
 
 def npcs():
     probe("tools/selftest/FakeNpcs.java")
-    want = "known [Alice - Pet Trainer, Bob - Tailor, Carl - Ghost] tags [Alice - Pet Trainer, Bob - Tailor] trails 2 ok true past the wall true steps true"
+    want = "known [Alice - Pet Trainer, Bob - Tailor, Carl - Ghost] overlaps 0 of 18 rows up to 6 aside in town 16 trails 2 ok true past the wall true steps true"
     until_done = time.time() + 12
     while (r := probe("tools/selftest/FakeNpcsResult.java")) != want and time.time() < until_done:
         time.sleep(0.5)
     assert r == want, r
-    print("ok: trails lead to every NPC that can be reached on foot, around walls and up steps")
+    print("ok: trails lead to every NPC that can be reached on foot, around walls and up steps, and their names never overlap")
 
 
 npcs()
@@ -305,6 +307,40 @@ collectibles()
 r = probe("tools/selftest/CollectibleOwner.java")
 assert r == "crowd {}; alone 19 {}; alone 20 {A=true}; bare 59 {A=false}; bare 60 {}; chat {B=true}; nothing clicked {}; stays {B=true}; old file {A=false}", r
 print("ok: a label that stays with nobody else there counts for good, and so does what the server says about the one that was clicked")
+
+
+r = probe("tools/selftest/BreakParticles.java")
+assert r == "on 65, off 1 saved true and read true, module disabled 65, on 65 saved false", r
+print("ok: block particles can be switched off, others stay")
+
+r = probe("tools/selftest/TreasureMap.java")
+assert r == "new 4 [Number of blocks not measured yet]; half 4 [~560 / ~1,120 blocks]; other 4 [~1,510 / ~3,000 blocks]; friend 4 [~0 / ~1,120 blocks, usually]; exact 4 []; restarted 4 [~560 / ~1,120 blocks]", r
+print("ok: treasure maps without numbers get them measured")
+
+probe("tools/selftest/Presets.java")
+until_done = time.time() + 60
+while (r := probe("tools/selftest/PresetsResult.java")) == "running" and time.time() < until_done:
+    time.sleep(1)
+assert r.splitlines() == [
+    "saved: [{name:Preset 1,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Preset 2,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false}]",
+    "named: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+    "turbo off: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:true}]",
+    "turbo on, round the list: [{name:Mining,enchants:[Arc,Blast],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+    "clicked: . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65]",
+    "next: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+    "previous: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
+    "turbo: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+    "over: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 . +Blast 14 => [Blast 14, Arc 65] shown 0",
+    "short: / . => [Blast 14, Arc 65] shown 0",
+    "three presses: / . -Arc 65 . -Blast 14 . +Fortune IX . +Surge 13 . +X Mine 3 => [X Mine 3, Fortune IX, Surge 13] shown 0",
+    "replaced: [{name:Mining,enchants:[Fortune,Surge,X Mine],turbo:false,chosen:false},{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+    "asked: true",
+    "deleted: [{name:Burst,enchants:[Fortune,Surge,X Mine],turbo:true,chosen:true}]",
+    "rows 10 from 2, wheel up 1",
+    "not owned: / . -Fortune IX . -Surge 13 . -X Mine 3 . +Arc 65 => [Arc 65] shown 0",
+    "no answer: / / / => [Blast 14] shown 0 busy false",
+]
+print("ok: enchant presets are saved, renamed, swapped without the menu, used during Turbo, and never buy anything")
 
 
 def looks():

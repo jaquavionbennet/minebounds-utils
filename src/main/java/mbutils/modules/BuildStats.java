@@ -239,16 +239,22 @@ public final class BuildStats extends Module {
 
     /** The build in the player's hand, or null if that's not a pickaxe with enchants or the player isn't at a mine. */
     private static Build read(ItemStack pick) {
-        var lore = pick.get(DataComponents.LORE);
         Character mine = Modules.get("Mine integrity") instanceof MineIntegrity m ? m.letterHere() : null;
-        if (lore == null || mine == null) return null;
+        if (mine == null) return null;
+        Map<String, Integer> enchants = enchants(pick);
+        String name = pick.getHoverName().getString().replaceAll(ICONS, "").replaceAll("[^A-Za-z0-9' .+%-]", "").strip();
+        return enchants.isEmpty() || !name.contains("Pickaxe") ? null : new Build(name, enchants, System.currentTimeMillis() < boostersUntil ? boosters : List.of(), mine, prestige());
+    }
+
+    /** The equipped enchants and their levels, as a pickaxe lists them. */
+    static Map<String, Integer> enchants(ItemStack pick) {
         Map<String, Integer> enchants = new TreeMap<>();
-        for (Component line : lore.lines()) {
+        var lore = pick.get(DataComponents.LORE);
+        if (lore != null) for (Component line : lore.lines()) {
             Matcher m = ENCHANT.matcher(line.getString().replaceAll(ICONS, "").strip());
             if (m.matches()) enchants.put(m.group(1), level(m.group(2)));
         }
-        String name = pick.getHoverName().getString().replaceAll(ICONS, "").replaceAll("[^A-Za-z0-9' .+%-]", "").strip();
-        return enchants.isEmpty() || !name.contains("Pickaxe") ? null : new Build(name, enchants, System.currentTimeMillis() < boostersUntil ? boosters : List.of(), mine, prestige());
+        return enchants;
     }
 
     static int level(String shown) {

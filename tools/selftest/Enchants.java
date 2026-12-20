@@ -114,6 +114,16 @@ public class Enchants implements DialogConnectionAccess {
         server = new Enchants(mc, shards, refuse, menu);
     }
 
+    /** As in a version of the mod that was loaded while the menu was open. */
+    static void forget() {
+        try {
+            var m = mbutils.Modules.get("Auto-upgrade");
+            var f = m.getClass().getDeclaredField("page");
+            f.setAccessible(true);
+            f.set(m, null);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
     /** Clicks the toggle of this slot. */
     static void slot(Minecraft mc, int n) { button(mc, "" + n); }
     static void button(Minecraft mc, String label) {
@@ -150,7 +160,8 @@ public class Enchants implements DialogConnectionAccess {
                 case 1205 -> { for (int i = 1; i <= 4; i++) slot(mc, i); on(true); }
                 case 1225 -> { results.add("all slots off: " + end() + " " + saved(mc)); for (int i = 1; i <= 5; i++) slot(mc, i); results.add("all back on: " + saved(mc)); begin(mc, 5000, false, false, true); }
                 case 1230 -> { button(mc, "Lowest level first"); on(true); }
-                case 1430 -> { results.add("cheapest: " + end() + " left " + server.shards + " " + saved(mc)); server.show(); button(mc, "Lowest price first"); results.add("level again: " + saved(mc));
+                case 1430 -> { results.add("cheapest: " + end() + " left " + server.shards + " " + saved(mc)); server.show(); button(mc, "Lowest price first"); results.add("level again: " + saved(mc)); begin(mc, 1400, false, true, true); forget(); }
+                case 1540 -> { results.add("loaded with the menu open: " + end());
                     mc.gui.setScreen(null); mc.gui.hud.getBossOverlay().reset(); on(false); System.setProperty("mbutils.enchants", String.join("\n", results)); }
                 default -> {}
             }

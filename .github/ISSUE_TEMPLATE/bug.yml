@@ -6,7 +6,7 @@ body:
     id: feature
     attributes:
       label: Feature
-      options: [Something else, Auto-upgrade, Map finder, Backpack overlay, Mine integrity, NPC trails, Collectibles, Pickaxe looks, Build stats, Leaderboard, Guild members, Guild alerts, Chat history, Chat tabs, Chat colors, Discord status, Hide players, Queue alert, Patching, Auto-rejoin]
+      options: [Something else, Auto-upgrade, Enchant presets, Map finder, Backpack overlay, Mine integrity, NPC trails, Collectibles, Pickaxe looks, Treasure maps, Build stats, Leaderboard, Guild members, Guild alerts, Chat history, Chat tabs, Chat colors, Discord status, Hide players, Block particles, Queue alert, Patching, Auto-rejoin]
     validations:
       required: true
   - type: textarea

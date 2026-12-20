@@ -7,16 +7,19 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | Module | Key | |
 | --- | --- | --- |
 | Hide players | H | Hides other players, and your clicks reach the NPC behind them. |
+| Block particles | V | Switches the particles of breaking blocks off or on, for enchants that break a lot at once. It stays that way until you press it again. |
 | Map finder | M | An instant, searchable list of the places you've seen on `/worldmap`, with directions. |
 | Auto-upgrade | U | Keeps buying your lowest level pickaxe enchant, or the cheapest one, until you're out of shards or maxed. The buttons in the enchant menu choose between the two and switch slots on and off. **It spends your shards.** |
+| Enchant presets | → and ← | As many sets of enchants as you like, in a list on the left of `/enchants`. Click one to put it on, right-click to rename it, shift-click to replace it with what you have on, `x` twice to delete it. The arrow keys put on the next or previous one without opening the menu. The Turbo button below the list puts one on when Turbo starts and brings back what you had on when it ends: click it to turn that on or off, scroll on it to choose the preset. A swap takes the same steps you would, about 0.3 seconds for each enchant that changes. It only uses enchants you own and never buys any, and Auto-upgrade waits until it's done. |
 | Backpack overlay | | What's in your backpack, beside the hotbar. The barrier is the space left. |
-| Mine integrity | | How much is left of the mines around you, checked once a minute. |
-| NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to. New NPCs are learned as you pass them. |
+| Mine integrity | | How much is left of the mines around you, checked once a minute. Mines that are only open for a while also show the time left. |
+| NPC trails | N | Small colored crumbs on the ground at spawn, leading to every NPC you can walk to, and all their names in a circle around you, each in the right direction. N switches between both, only the names, and nothing. New NPCs are learned as you pass them. |
 | Collectibles | | A glowing rainbow box around every collectible you haven't claimed yet. Walls still hide them: finding them is up to you. When you claim one, a message says what you got, and it's stored so that it never gets a box again. |
 | Pickaxe looks | O | Free looks for your pickaxe, made with shaders: 14 coatings, 5 effects and 12 colors to mix, from armament haki with black lightning to a hologram. Only on your own pickaxes. Other players see it if they have this mod and you turn on "Others can see it". |
+| Treasure maps | | Adds the number of blocks to treasure maps that only show a percentage, like `~560 / ~1,120 blocks`. The server doesn't send those totals, and every map has its own, so they're measured while you mine: after about 10% of a map it's known to about 2%. Until then you see the last total of the same kind of map. Maps that already show exact numbers stay as they are. |
 | Build stats | K | Your XP, shards and gems per minute of mining, and a leaderboard of the best builds from everyone who shares theirs. |
 | Leaderboard | J | The server's leaderboards as one long list instead of 4 rows at a time: players, guilds or your guild, all time or weekly. Your own row is highlighted. |
-| Guild members | B | Everyone in your guild in one table: online or not, rank, joining date, guild XP, gems and XP. Click a column to sort by it, or a name to message them. |
+| Guild members | B | Everyone in your guild in one table: online or not, rank, joining date, guild XP, gems, XP and contributions: gems put into the vault minus gems taken out, from the guild log (if your rank may open it). Click a column to sort by it, or a name to message them. |
 | Guild alerts | | A chat message when a guild member comes online, joins or leaves, and when the vault changes. It looks in the guild menu at most every 2 minutes, when you stop for a second, and not while you're away. Off until you turn it on. |
 | Chat history | | Keeps the last 2,000 chat messages instead of 100. |
 | Chat tabs | | All, Global, Guild, Personal and Utils tabs above the chat box. You only see and write what belongs to the chosen tab; Utils has this mod's own messages. In the Guild tab, there's some room where someone else starts talking. Ctrl+Tab switches. |

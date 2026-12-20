@@ -182,6 +182,10 @@ public final class AutoUpgrade extends Module {
                 step = Step.UPGRADES; // This enchant's own page is still open.
             }
         }
+        if (Modules.get("Enchant presets") instanceof EnchantPresets p && p.busy()) { // Other enchants are equipped for a moment. Don't spend shards on them.
+            target = null;
+            return;
+        }
         long shards = balance(1);
         // The balance on screen can lag behind the purchase.
         if (shardsBefore >= 0 && shards >= shardsBefore && System.currentTimeMillis() - sentAt < 2000) return;
@@ -202,8 +206,8 @@ public final class AutoUpgrade extends Module {
             if (target == null || !target.name.equals(next.name)) step = step == Step.NONE ? Step.NONE : Step.OPEN;
             target = next;
         }
-        if (step == Step.NONE && !menuOpen) {
-            if (mc.gui.screen() != null) return; // The player is busy in another menu.
+        if (step == Step.NONE && (!menuOpen || page == null)) { // No page with the menu open: it was opened before this version of the mod was loaded.
+            if (!menuOpen && mc.gui.screen() != null) return; // The player is busy in another menu.
             open();
             return;
         }
@@ -211,6 +215,11 @@ public final class AutoUpgrade extends Module {
         else if (step == Step.OPTIONS && page.modify != null) click(Step.MODIFY, page.modify, shards);
         else if (step == Step.MODIFY) click(Step.UPGRADES, page.upgrades, shards);
         else click(Step.OPTIONS, target.options, shards); // From another enchant's page this only goes back to the list, so it can take two.
+    }
+
+    /** A step of ours is still to be answered. */
+    boolean busy() {
+        return on && waiting;
     }
 
     /** Counts a step that didn't work and switches off after a few in a row. */
