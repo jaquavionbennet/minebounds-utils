@@ -88,7 +88,7 @@ public class FakeChat {
                         chat.scrollChat(5);
                         get(mc, "\uA8F5 \uA8ED [Player_9 head] Player_9: hi");
                         int hidden = (int) field(chat, "chatScrollbarPos");
-                        get(mc, "GUILD [Player_1 head] Player_1: hi");
+                        get(mc, "EXLD [Player_1 head] Player_1: hi"); // Since 2026-12-20 the guild's tag, not GUILD.
                         int shown = (int) field(chat, "chatScrollbarPos");
                         chat.scrollChat(1000);
                         int top = (int) field(chat, "chatScrollbarPos");
@@ -97,7 +97,7 @@ public class FakeChat {
                         for (String m : List.of("7: one", "7: two", "1: three")) get(mc, "GUILD [Player_" + m.charAt(0) + " head] Player_" + m);
                         chat.resetChatScroll();
                         r.add("steps " + steps(mc).subList(0, 5));
-                        for (int i = 0; i < 40; i++) get(mc, "GUILD [Player_" + i % 2 + " head] Player_" + i % 2 + ": in turns");
+                        for (int i = 0; i < 40; i++) get(mc, "EXLD [Player_" + i % 2 + " head] Player_" + i % 2 + ": in turns");
                         r.add("in turns " + steps(mc) + ", " + chat.getLinesPerPage() + " lines");
                         chat.scrollChat(1000);
                         r.add("all the way up " + ((List<?>) field(chat, "trimmedMessages")).size() + " = " + ((int) field(chat, "chatScrollbarPos") + steps(mc).size() + 1));

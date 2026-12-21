@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import mbutils.MbUtils;
 import mbutils.Module;
 import mbutils.Modules;
+import mbutils.event.InputEvent;
 import mbutils.event.PlayerInteractEvent;
 import mbutils.event.RenderHudEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -31,12 +32,12 @@ import net.minecraft.world.level.chunk.LevelChunk;
 /**
  * The backpack's contents beside the hotbar. The server only sends them while the backpack is open, so in between they
  * are counted: blocks the player breaks, plus what the HUD announces (Fortune adds, Speculator sells, "N Blocks" mines
- * an area, Refine sells the mine's cheapest block, Scholar mines an area for no drops). Opening the backpack corrects any difference.
+ * an area, Refine sells the mine's cheapest block, Reforge adds one of the block it names, Scholar mines an area for no drops). Opening the backpack corrects any difference.
  */
 public final class BackpackOverlay extends Module {
     private static final int PAGE_SLOTS = 45, CELL = 18, WIDE = 22, AREA = 7, SIZE = 2 * AREA + 1;
     private static final Pattern PAGE = Pattern.compile("ᴘᴀɢᴇ (\\d+)"), SOLD = Pattern.compile("^[^A-Za-z]*Sold ([\\d,]+) items? for"),
-            POPUP = Pattern.compile("ꜰᴏʀᴛᴜɴᴇ \\| ([A-Za-z' ]+?) x(\\d+)|ꜱᴘᴇᴄᴜʟᴀᴛᴏʀ \\| ([A-Za-z' ]+?) [\\d.,KMB]+ \\(|([^|\uE000-\uF8FF\\x{F0000}-\\x{10FFFF}]+) \\| ([\\d,]+) Blocks?|ʀᴇꜰɪɴᴇ \\| ([A-Za-z' ]+?) x(\\d+)");
+            POPUP = Pattern.compile("ꜰᴏʀᴛᴜɴᴇ \\| ([A-Za-z' ]+?) x(\\d+)|ꜱᴘᴇᴄᴜʟᴀᴛᴏʀ \\| ([A-Za-z' ]+?) [\\d.,KMB]+ \\(|([^|\uE000-\uF8FF\\x{F0000}-\\x{10FFFF}]+) \\| ([\\d,]+) Blocks?|ʀᴇꜰɪɴᴇ \\| ([A-Za-z' ]+?) x(\\d+)|ʀᴇꜰᴏʀɢᴇ \\| ([A-Za-z' ]+)");
 
     private static final class Entry {
         final ItemStack icon;
@@ -72,7 +73,9 @@ public final class BackpackOverlay extends Module {
     private final Map<Integer, Integer> unlocked = new TreeMap<>();
     private final Map<Integer, Map<Object, Integer>> pages = new HashMap<>();
 
-    private long tick;
+    private long tick, usedAt = -100;
+    /** The backpack's title is an image, which the server changed on 2026-12-20. So it's learned again whenever the player opens the backpack item. */
+    private String title = "\uE105\uE102ꦇ";
     private BlockPos aim;
     private BlockState aimWas;
     private long aimTick = -100;
@@ -83,10 +86,12 @@ public final class BackpackOverlay extends Module {
     private Map<String, Integer> refined = Map.of();
     private final List<Area> areas = new ArrayList<>();
     /**
-     * Whether an area enchant's blocks end up in the backpack, if not assumed. Scholar says it gives none, and Blast gave
-     * none in three measured blasts. Corrected by {@link #learn} whenever the backpack is opened.
+     * The share of an area enchant's blocks that end up in the backpack, if not all. Scholar says it gives none, Blast gave
+     * none in three measured blasts, and Arc about a third on 2026-12-20. Corrected by {@link #learn} whenever the backpack is opened.
      */
-    private final Map<String, Boolean> drops = new HashMap<>(Map.of("ʙʟᴀꜱᴛ", false, "ꜱᴄʜᴏʟᴀʀ", false));
+    private final Map<String, Double> share = new HashMap<>(Map.of("ʙʟᴀꜱᴛ", 0.0, "ꜱᴄʜᴏʟᴀʀ", 0.0, "ᴀʀᴄ", 0.3));
+    /** The part of a block each area enchant is owed, so a share of 0.3 adds every third or fourth block. */
+    private final Map<String, Double> owed = new HashMap<>();
     /** Blocks each area enchant mined since the backpack was last seen. */
     private final Map<String, Map<Item, Integer>> mined = new HashMap<>();
     /** Around the player a tick ago, and the one before that to use again. */
@@ -106,6 +111,10 @@ public final class BackpackOverlay extends Module {
             aimWas = s;
             aimTick = tick;
         });
+        MbUtils.listen(InputEvent.InteractionKeyMappingTriggered.class, e -> {
+            var data = mc.player.getMainHandItem().get(DataComponents.CUSTOM_DATA);
+            if (Modules.get(name) == this && mc.options.keyUse.isDown() && data != null && data.copyTag().contains("backpack-item")) usedAt = tick;
+        });
         MbUtils.listen(RenderHudEvent.Post.class, e -> {
             if (Modules.get(name) == this && enabled && mc.player != null && Modules.allowedHere()) draw(e.getGuiGraphics());
         });
@@ -119,7 +128,10 @@ public final class BackpackOverlay extends Module {
             contents.clear();
             areas.clear();
         }
-        if (mc.gui.screen() instanceof AbstractContainerScreen<?> s && s.getTitle().getString().contains("ꦆ")) sync(s.getMenu());
+        if (mc.gui.screen() instanceof AbstractContainerScreen<?> s) {
+            if (tick - usedAt < 40) title = s.getTitle().getString();
+            if (s.getTitle().getString().equals(title)) sync(s.getMenu());
+        }
         if (unlocked.isEmpty()) return;
         countBreak();
         watchArea();
@@ -138,7 +150,11 @@ public final class BackpackOverlay extends Module {
             for (; a.left > 0 && !others.isEmpty(); a.left--) {
                 Item item = others.removeFirst().was.getBlock().asItem();
                 mined.computeIfAbsent(a.enchant, k -> new HashMap<>()).merge(item, 1, Integer::sum);
-                if (drops.getOrDefault(a.enchant, true)) add(item, 1);
+                double due = owed.merge(a.enchant, share.getOrDefault(a.enchant, 1.0), Double::sum);
+                if (due >= 1) {
+                    owed.put(a.enchant, due - 1);
+                    add(item, 1);
+                }
             }
         }
     }
@@ -235,10 +251,11 @@ public final class BackpackOverlay extends Module {
                 blocks += i.getValue();
                 extra += real.getOrDefault(i.getKey(), 0) - counted.getOrDefault(i.getKey(), 0);
             }
-            boolean guess = drops.getOrDefault(enchant, true);
-            if (guess ? extra < -blocks / 2 : extra > blocks / 2) {
-                drops.put(enchant, !guess);
-                MbUtils.LOG.info("{} gives drops: {}", enchant, !guess);
+            // ponytail: the latest opening decides alone; average over several if a short spell between openings misleads it.
+            double was = share.getOrDefault(enchant, 1.0), now = Math.clamp((blocks * was + extra) / blocks, 0, 1);
+            if (blocks > 0 && Math.abs(now - was) > 0.05) {
+                share.put(enchant, now);
+                MbUtils.LOG.info("{} puts {}% of its blocks in the backpack", enchant, Math.round(now * 100));
             }
         });
         mined.clear();
@@ -288,6 +305,7 @@ public final class BackpackOverlay extends Module {
                 if (now.get(m.group()) <= popups.getOrDefault(m.group(), 0)) continue;
                 if (m.group(1) != null) add(item(m.group(1)), Integer.parseInt(m.group(2)));
                 else if (m.group(3) != null) add(item(m.group(3)), -1);
+                else if (m.group(8) != null) add(item(m.group(8)), 1);
                 else areas.add(new Area(m.group(4).strip(), Integer.parseInt(m.group(5).replace(",", "")), tick));
             }
         }

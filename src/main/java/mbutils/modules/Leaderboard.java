@@ -28,8 +28,9 @@ import net.minecraft.server.dialog.body.PlainMessage;
 public final class Leaderboard extends Module {
     /** "3. NeedFood (Lv 1)", then "| Guild Level: 0". */
     private static final Pattern ROW = Pattern.compile("^(\\d+)\\. (.+?)\\s*\\n\\s*\\|\\s*.+?: *(.+)\\n");
-    private static final String CHANGE = "ᴄʜᴀɴɢᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ", ALL_TIME = "ᴀʟʟ ᴛɪᴍᴇ", WEEKLY = "ᴡᴇᴇᴋʟʏ", DOWN = "ꜱᴄʀᴏʟʟ ᴅᴏᴡɴ", SHOWING = "ꜱʜᴏᴡɪɴɢ", VIEW = "ᴛᴏ ᴠɪᴇᴡ";
-    private static final List<String> SCOPES = List.of("ᴘʟᴀʏᴇʀꜱ", "ɢᴜɪʟᴅꜱ", "ᴍʏ ɢᴜɪʟᴅ");
+    /** Compared with {@link #label}: the server wrote these in small caps until 2026-12-20, then in capitals. */
+    private static final String CHANGE = "CHANGE LEADERBOARD", ALL_TIME = "ALL TIME", WEEKLY = "WEEKLY", DOWN = "SCROLL DOWN", SHOWING = "SHOWING", VIEW = "TO VIEW";
+    private static final List<String> SCOPES = List.of("Players", "Guilds", "My Guild");
 
     /** A screen that takes the pages while it's open. */
     interface Reader {
@@ -95,8 +96,8 @@ public final class Leaderboard extends Module {
             List<Choice> boards = new ArrayList<>();
             boolean any = false;
             for (var t : tips.entrySet()) {
-                boolean chosen = t.getKey().contains(SHOWING);
-                any |= chosen || t.getKey().strip().endsWith(VIEW);
+                boolean chosen = t.getKey().lines().anyMatch(l -> label(l).equals(SHOWING));
+                any |= chosen || label(t.getKey().strip().lines().reduce((a, b) -> b).orElse("")).endsWith(VIEW);
                 String first = plain(t.getKey().lines().findFirst().orElse(""));
                 if (!first.equals("Close") && (chosen || t.getValue().isPresent())) boards.add(new Choice(first, chosen, t.getValue().orElse(null)));
             }
@@ -112,9 +113,9 @@ public final class Leaderboard extends Module {
         });
         int scope = -1;
         for (int i = 0; i < SCOPES.size(); i++) {
-            String name = plain(SCOPES.get(i));
-            ClickEvent.Custom c = click(tips, SCOPES.get(i));
-            boolean missing = tips.containsKey("This board has no " + name.toLowerCase(java.util.Locale.ROOT) + " view.\n"), chosen = c == null && !missing;
+            String name = SCOPES.get(i), none = label("This board has no " + name + " view");
+            ClickEvent.Custom c = click(tips, name);
+            boolean missing = tips.keySet().stream().anyMatch(k -> label(k).equals(none)), chosen = c == null && !missing;
             if (chosen) scope = i;
             scopes.add(new Choice(name, chosen, c));
         }
@@ -123,11 +124,17 @@ public final class Leaderboard extends Module {
     }
 
     private static ClickEvent.Custom click(Map<String, Optional<ClickEvent.Custom>> tips, String firstLine) {
-        return tips.entrySet().stream().filter(t -> t.getKey().startsWith(firstLine + "\n")).findFirst().flatMap(Map.Entry::getValue).orElse(null);
+        String want = label(firstLine);
+        return tips.entrySet().stream().filter(t -> label(t.getKey().lines().findFirst().orElse("")).equals(want)).findFirst().flatMap(Map.Entry::getValue).orElse(null);
     }
 
-    /** Ordinary letters, without the icon in front. */
+    /** Ordinary letters, without the icon in front: "ɢᴜɪʟᴅ xᴘ" and "GUILD xP" are both "Guild Xp". */
     private static String plain(String s) {
-        return BuildStats.normal(s).replaceAll("[^ -~]", "").strip();
+        return BuildStats.normal(s.toLowerCase(java.util.Locale.ROOT)).replaceAll("[^ -~]", "").strip();
+    }
+
+    /** A button's text, the same whether the server writes it in small caps or capitals. */
+    private static String label(String s) {
+        return plain(s).toUpperCase(java.util.Locale.ROOT);
     }
 }

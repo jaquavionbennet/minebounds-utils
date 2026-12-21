@@ -1,11 +1,13 @@
 package mbutils.modules;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import mbutils.modules.GuildMenu.Guild;
@@ -53,6 +55,9 @@ final class GuildMembersScreen extends Screen implements Leaderboard.Reader {
     private long sentAt;
     private boolean waiting;
     private String note = "";
+    /** Boards the server doesn't have any more, and whether the list of boards is being looked through backwards. */
+    private final List<String> missing = new ArrayList<>();
+    private boolean back;
 
     GuildMembersScreen() {
         super(Component.literal("Guild members"));
@@ -124,6 +129,10 @@ final class GuildMembersScreen extends Screen implements Leaderboard.Reader {
         }
     }
 
+    private static Optional<Choice> choice(Page p, String name) {
+        return p.choices().stream().filter(c -> c.name().equals(name) && c.click() != null).findFirst();
+    }
+
     private String rank() {
         return GuildMenu.last.members().stream().filter(m -> m.name().equals(minecraft.player.getScoreboardName())).map(Member::rank).findFirst().orElse("");
     }
@@ -185,7 +194,29 @@ final class GuildMembersScreen extends Screen implements Leaderboard.Reader {
         }
         String wanted = BOARDS.get(board);
         if (p.rows() == null) {
-            next = p.choices().stream().filter(c -> c.name().equals(wanted)).findFirst().map(Choice::click).orElse(null);
+            // Since 2026-12-20 the list has pages: look through them forwards, then back to the first. A board that isn't on any is skipped.
+            // The board last shown has no button there, but Back leads to it.
+            Optional<Choice> on = p.choices().stream().filter(c -> c.name().equals(wanted) && c.chosen()).findFirst().isPresent() ? choice(p, "Back") : choice(p, wanted);
+            if (on.isEmpty()) {
+                on = back ? choice(p, "Previous Page") : choice(p, "Next Page");
+                if (on.isEmpty() && !back) {
+                    back = true;
+                    on = choice(p, "Previous Page");
+                }
+                if (on.isEmpty()) {
+                    back = false;
+                    missing.add(wanted);
+                    if (++board == LOG) {
+                        next = null;
+                        return;
+                    }
+                    show(p);
+                    return;
+                }
+            } else {
+                back = false;
+            }
+            next = on.get().click();
         } else if (!p.board().equals(wanted)) {
             next = p.change();
         } else if (p.scope() != 2) {
@@ -254,7 +285,8 @@ final class GuildMembersScreen extends Screen implements Leaderboard.Reader {
             }
         }
         String doing = board < 0 ? "Reading the guild menu..." : board < DONE ? "Reading " + HEADS.get(board + 3) + "..." : "Click a name to message them.";
-        g.centeredText(font, note.isEmpty() ? doing : note, width / 2, height - 12, 0xFFAAAAAA);
+        String told = note.isEmpty() && !missing.isEmpty() && board == DONE ? String.join(" and ", missing) + " isn't on the server's leaderboards any more." : note;
+        g.centeredText(font, told.isEmpty() ? doing : told, width / 2, height - 12, 0xFFAAAAAA);
     }
 
     private int lines() {

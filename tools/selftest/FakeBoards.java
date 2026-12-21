@@ -19,6 +19,7 @@ public class FakeBoards implements DialogConnectionAccess {
     static final Path DATA = Path.of(System.getProperty("user.dir")).resolve("../tools/selftest/data");
     static final Map<String, String> IDS = Map.of("368357357", "change", "581110603", "change", "84848860", "guilds", "1967615111", "down", "1836005327", "down", "-1208512064", "xp", "742243315", "open 2", "-427664775", "silence");
     static final int PLAYERS = 90, GUILDS = 7;
+    static final String SMALL = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡʏᴢ", CAPITALS = "ABCDEFGHIJKLMNOPQRSTUVWYZ";
 
     final Minecraft mc;
     final StringBuilder log = new StringBuilder();
@@ -36,6 +37,8 @@ public class FakeBoards implements DialogConnectionAccess {
                 s = s.replace("@r" + i + "@.", place > n ? "-" : place + ".").replace("@n" + i + "@", kind.equals("guilds") ? "Guild " + place : place == 3 ? mc.player.getScoreboardName() : "Player_" + place).replace("@v" + i + "@", String.format(Locale.ROOT, "%,d", 1_000_000 - 1500 * place));
             }
             if (at + 4 >= n) s = s.replace("ꜱᴄʀᴏʟʟ ᴅᴏᴡɴ", "-");
+            // Recorded in small caps; since 2026-12-20 the server writes them as capitals, but leaves x as it was.
+            for (int i = 0; i < SMALL.length(); i++) s = s.replace(SMALL.charAt(i), CAPITALS.charAt(i));
             Dialog d = Dialog.DIRECT_CODEC.parse(mc.level.registryAccess().createSerializationContext(JsonOps.INSTANCE), JsonParser.parseString(s)).getOrThrow();
             mc.gui.setScreen(DialogScreens.createFromData(d, null, this));
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }

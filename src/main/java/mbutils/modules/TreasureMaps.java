@@ -20,7 +20,10 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -34,6 +37,8 @@ import net.minecraft.world.item.Items;
 public final class TreasureMaps extends Module {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-treasure.json");
     private static final String BAR = "ꥩ";
+    /** The end of a map's objective, like "ᴍɪɴᴇ ᴄᴏᴘᴘᴇʀ ᴏʀᴇ0%". */
+    private static final Pattern GOAL = Pattern.compile("\\d+%$");
     private static final Pattern SHORT = Pattern.compile("^ ?(\\d+)% ?(.+?) ?" + BAR);
     /** Enough of the map seen to know its total within about 2%: some 9% of it. */
     private static final double ENOUGH = 0.015;
@@ -86,7 +91,9 @@ public final class TreasureMaps extends Module {
             aimTick = tick;
         });
         MbUtils.listen(ItemTooltipEvent.class, e -> {
-            if (Modules.get(name) == this && enabled && Modules.allowedHere()) addNumbers(e.getItemStack(), e.getToolTip());
+            if (Modules.get(name) != this || !enabled || !Modules.allowedHere()) return;
+            addNumbers(e.getItemStack(), e.getToolTip());
+            addMines(e.getItemStack(), e.getToolTip());
         });
     }
 
@@ -171,6 +178,26 @@ public final class TreasureMaps extends Module {
         for (int i = 0; i < tooltip.size(); i++) {
             if (!SHORT.matcher(plain(tooltip.get(i))).find()) continue;
             tooltip.add(i + 1, line);
+            return;
+        }
+    }
+
+    /** Under an objective that names a block, the icons of the mines the player has seen it in. */
+    private static void addMines(ItemStack stack, List<Component> tooltip) {
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        if (data == null || data.copyTag().getStringOr("treasure-id", "").isEmpty()) return;
+        for (int i = 0; i < tooltip.size(); i++) {
+            String text = tooltip.get(i).getString();
+            Matcher m = GOAL.matcher(text);
+            String goal = m.find() ? BuildStats.normal(text.substring(0, m.start())) : "";
+            if (!goal.startsWith("Mine ")) continue;
+            String block = goal.substring(5).strip().toLowerCase(java.util.Locale.ROOT).replace(' ', '_').replace("'", "");
+            if (!BuiltInRegistries.BLOCK.containsKey(Identifier.withDefaultNamespace(block))) return; // "Mine Blocks": any will do.
+            MutableComponent row = Component.empty();
+            MineIntegrity.blocks.forEach((letter, in) -> {
+                if (in.contains(block)) row.append(MapFinder.mineIcon(letter.charAt(0))).append(" ");
+            });
+            tooltip.add(i + 1, row.getSiblings().isEmpty() ? Component.literal("Not seen in your mines yet").withStyle(ChatFormatting.GRAY) : row);
             return;
         }
     }

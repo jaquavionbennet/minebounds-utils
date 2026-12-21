@@ -18,6 +18,7 @@ import mbutils.event.RenderHudEvent;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.contents.objects.AtlasSprite;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -69,9 +70,19 @@ public final class MapFinder extends Module {
         }
 
         MutableComponent iconText() {
+            if (mine()) return mineIcon((char) ('A' + icon.charAt(0) - MINE_A));
             MutableComponent c = Component.literal(icon);
             return unknownMine() ? c : c.withStyle(s -> s.withFont(new FontDescription.Resource(Identifier.parse("nexo:glyphs"))));
         }
+    }
+
+    /**
+     * A mine's icon from the locator bar. The map sends mines as letters of the server's font, but drawn in that font they
+     * are rank badges, one letter off.
+     */
+    static MutableComponent mineIcon(char letter) {
+        String sprite = "hud/locator_bar_dot/" + Character.toLowerCase(letter);
+        return Component.object(new AtlasSprite(Identifier.withDefaultNamespace("gui"), Identifier.fromNamespaceAndPath("minebounds", sprite)), Component.literal("" + letter));
     }
 
     static List<Place> places = new ArrayList<>();

@@ -10,6 +10,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,6 +22,7 @@ import mbutils.Modules;
 import mbutils.event.RenderHudEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
@@ -47,7 +51,7 @@ public final class MineIntegrity extends Module {
     private static final Pattern TIMER = Pattern.compile("([A-Z][A-Z ]*): ((?:\\d+:)?\\d+:\\d\\d)$");
 
     /** A mine's box, floor and wall top included, and the percentage of the space inside that still has blocks. */
-    record Mine(int left, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+    record Mine(int left, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Set<String> blocks) {
         boolean contains(Vec3 p) {
             return p.x >= minX && p.x < maxX + 1 && p.z >= minZ && p.z < maxZ + 1 && p.y >= minY && p.y < maxY + 2;
         }
@@ -77,6 +81,10 @@ public final class MineIntegrity extends Module {
     private final Map<Long, Timer> timers = new HashMap<>();
     private record Timer(String name, String what, long end) {}
 
+    private static final java.nio.file.Path FILE = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("mbutils-mines.json");
+    /** The blocks seen in each mine the player has found, by its letter. Kept, for treasure maps that ask for a block. */
+    static Map<String, Set<String>> blocks = new TreeMap<>();
+
     private volatile List<Mine> mines = List.of();
     private volatile long checkedAt;
     private long next;
@@ -84,6 +92,12 @@ public final class MineIntegrity extends Module {
 
     public MineIntegrity() {
         super("Mine integrity", "Shows how much is left of the mines around you. Checked once a minute.", false);
+        try {
+            if (java.nio.file.Files.exists(FILE)) blocks = new com.google.gson.Gson().fromJson(java.nio.file.Files.readString(FILE), new com.google.gson.reflect.TypeToken<TreeMap<String, TreeSet<String>>>() {}.getType());
+        } catch (java.io.IOException | RuntimeException e) {
+            MbUtils.LOG.error("Could not read {}", FILE, e);
+        }
+        if (blocks == null) blocks = new TreeMap<>();
         MbUtils.listen(RenderHudEvent.Post.class, e -> {
             if (Modules.get(name) != this || !enabled || mc.player == null || mc.level != level || !Modules.allowedHere()) return;
             Vec3 me = mc.player.position();
@@ -212,8 +226,24 @@ public final class MineIntegrity extends Module {
                 readLabels(found);
                 readLetters(found);
                 checkedAt = System.currentTimeMillis();
+                remember(found);
             }
         }, mc);
+    }
+
+    /** Adds what is in each mine with a letter to {@link #blocks}. Mines are refilled with the same mix, so this only grows. */
+    private void remember(List<Mine> found) {
+        boolean changed = false;
+        for (Mine m : found) {
+            String title = title(m);
+            if (title.matches("Mine [A-Z]( .*)?")) changed |= blocks.computeIfAbsent(title.substring(5, 6), k -> new TreeSet<>()).addAll(m.blocks);
+        }
+        if (!changed) return;
+        try {
+            java.nio.file.Files.writeString(FILE, new com.google.gson.Gson().toJson(blocks));
+        } catch (java.io.IOException e) {
+            MbUtils.LOG.error("Could not save {}", FILE, e);
+        }
     }
 
     private static long key(int chunkX, int chunkZ) {
@@ -298,6 +328,7 @@ public final class MineIntegrity extends Module {
         }
         int maxY = tops.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
         long solid = 0, scenery = 0;
+        Set<String> kinds = new TreeSet<>();
         for (long p : floor) {
             int x = BlockPos.getX(p), z = BlockPos.getZ(p);
             LevelChunk c = chunks.get(key(x >> 4, z >> 4));
@@ -307,11 +338,12 @@ public final class MineIntegrity extends Module {
                 if (b.isAir() || b.is(Blocks.LIGHT)) continue;
                 solid++;
                 if (b.is(Blocks.NOTE_BLOCK)) scenery++;
+                else kinds.add(BuiltInRegistries.BLOCK.getKey(b.getBlock()).getPath());
             }
         }
         // Some pits are pools of one more kind of note block, which nobody mines.
         if (scenery * 2 > solid) return null;
         long space = (long) floor.size() * (maxY - minY);
-        return new Mine((int) Math.round(100.0 * solid / space), minX, minY, minZ, maxX, maxY, maxZ);
+        return new Mine((int) Math.round(100.0 * solid / space), minX, minY, minZ, maxX, maxY, maxZ, kinds);
     }
 }

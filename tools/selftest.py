@@ -247,8 +247,8 @@ def backpack():
         "blast: [stone=129, copper_ore=67, Rare Map=1] free 12",  # Blast and Scholar give nothing
         "learned: [stone=129, copper_ore=67, granite=3, Rare Map=1] free 11",  # the backpack shows Blast did
         "blast now gives drops: [stone=130, copper_ore=67, granite=6, Rare Map=1] free 11",
-        "full: [stone=130, copper_ore=67, granite=6, Rare Map=1, dirt=704] free 0",
-        "chat: [stone=130, copper_ore=67, granite=6, Rare Map=1, dirt=704] free 0",
+        "full: [stone=130, copper_ore=67, granite=7, Rare Map=1, dirt=704] free 0",  # Reforge added a granite
+        "chat: [stone=130, copper_ore=67, granite=7, Rare Map=1, dirt=704] free 0",
         "sold: [Rare Map=1] free 17",
     ], r
     print("ok: backpack overlay counts mining, enchants and sales, and ignores other players")
@@ -299,7 +299,7 @@ def singles():
     print("ok: block particles can be switched off, others stay")
 
     r = probe("tools/selftest/TreasureMap.java")
-    assert r == "new 4 [Number of blocks not measured yet]; half 4 [~560 / ~1,120 blocks]; other 4 [~1,510 / ~3,000 blocks]; friend 4 [~0 / ~1,120 blocks, usually]; exact 4 []; restarted 4 [~560 / ~1,120 blocks]", r
+    assert r == "new 4 [Number of blocks not measured yet]; half 4 [~560 / ~1,120 blocks]; other 4 [~1,510 / ~3,000 blocks]; friend 4 [~0 / ~1,120 blocks, usually]; exact 5 [C ]; restarted 4 [~560 / ~1,120 blocks]", r
     print("ok: treasure maps without numbers get them measured")
 
     probe("tools/selftest/Presets.java")

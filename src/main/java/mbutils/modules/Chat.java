@@ -35,7 +35,8 @@ final class Chat {
     /** OTHER stands for everything here. */
     static final List<Kind> TABS = List.of(Kind.OTHER, Kind.GLOBAL, Kind.GUILD, Kind.PERSONAL, Kind.UTILS);
     private static final int GAME_LIMIT = 100, MESSAGES = 2_000, LINES = 6_000;
-    private static final Pattern GUILD = Pattern.compile("^GUILD\\s+([^\\s:]{2,20}): "), PRIVATE = Pattern.compile("^<\\s+(?:me »\\s+([^>]+?)|([^>]+?) » me)\\s+> "), FACE = Pattern.compile("\\[([.A-Za-z0-9_]{2,20}) head\\]"),
+    // "GUILD  Name: hi" until 2026-12-20, then the guild's tag in its place. Everyone else's messages have icons before the name.
+    private static final Pattern GUILD = Pattern.compile("^[A-Za-z0-9]{1,8}\\s+([\\x21-\\x39\\x3B-\\x7E]{2,20}): "), PRIVATE = Pattern.compile("^<\\s+(?:me »\\s+([^>]+?)|([^>]+?) » me)\\s+> "), FACE = Pattern.compile("\\[([.A-Za-z0-9_]{2,20}) head\\]"),
             // "AURA ꣹ ꣪  Name: hi": a guild's tag if it has one, level, rank, name.
             PLAYER = Pattern.compile("^(?:[A-Za-z0-9]{1,16} )?[^\\x00-\\x7F]{1,3} [^\\x00-\\x7F]{1,3} {1,3}[^:]{2,24}: ");
     private static final String REFUSED = "\uA454", GUILD_CHAT = "Guild chat ";

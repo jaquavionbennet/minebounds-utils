@@ -31,7 +31,7 @@ public class FakeBackpack {
         for (int i = 18; i < 45; i++) box.setItem(i, paper("ʟᴏᴄᴋᴇᴅ", "ᴜᴘɢʀᴀᴅᴇ ꜰʀᴏᴍ ᴘᴇʀᴄʏ"));
         box.setItem(49, paper("ᴄʟᴏꜱᴇ", "x"));
         box.setItem(51, paper("ɴᴇxᴛ ᴘᴀɢᴇ", "→ ʟᴇꜰᴛ-ᴄʟɪᴄᴋ ᴛᴏ ɢᴏ ᴛᴏ ᴘᴀɢᴇ 2"));
-        mc.gui.setScreen(new ContainerScreen(ChestMenu.sixRows(77, mc.player.getInventory(), box), mc.player.getInventory(), Component.literal("\uE105\uE102ꦆ")));
+        mc.gui.setScreen(new ContainerScreen(ChestMenu.sixRows(77, mc.player.getInventory(), box), mc.player.getInventory(), Component.literal("\uE105\uE102ꦇ")));
     }
     static void popup(Minecraft mc, String s) {
         hud.setName(Component.literal("\uE001" + s + "\uE001"));
@@ -89,7 +89,7 @@ public class FakeBackpack {
                     case 218 -> mine(mc, at.offset(0, 0, 3));
                     case 225 -> { for (int i = 0; i < 3; i++) set(mc, at.offset(1, i, 0), Blocks.AIR); popup(mc, ""); }
                     case 227 -> popup(mc, "ʙʟᴀꜱᴛ | 3 Blocks");
-                    case 235 -> { note("blast now gives drops"); popup(mc, "ꜰᴏʀᴛᴜɴᴇ | Dirt x5000"); }
+                    case 235 -> { note("blast now gives drops"); popup(mc, "ʀᴇꜰᴏʀɢᴇ | Granite\uE002ꜰᴏʀᴛᴜɴᴇ | Dirt x5000"); }
                     case 240 -> { note("full"); mbutils.Modules.get("Backpack overlay").onChat("꣱ ꣪  bob: Sold 9000 items for fun"); }
                     case 241 -> { note("chat"); mbutils.Modules.get("Backpack overlay").onChat("ꑕ Sold 9,000 items for ꑛ5,552. (Hover for details)"); }
                     case 242 -> { note("sold"); mc.gui.hud.getBossOverlay().reset(); open(mc, new ItemStack(Items.STONE, 64), new ItemStack(Items.STONE, 64), new ItemStack(Items.COPPER_ORE, 64), new ItemStack(Items.COPPER_ORE, 10),

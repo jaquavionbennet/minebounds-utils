@@ -24,7 +24,7 @@ public class TreasureMap {
     }
     static String shown(Minecraft mc, ItemStack s) {
         var l = s.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL).stream().map(Component::getString).toList();
-        return l.size() + " " + l.stream().filter(x -> x.contains("blocks")).toList();
+        return l.size() + " " + l.stream().filter(x -> x.contains("blocks") || x.contains("mines") || x.startsWith("C ")).toList();
     }
     static void mine(Minecraft mc, mbutils.Module m, java.lang.reflect.Field mined, String id, long key, int total, int from, int to) throws Exception {
         for (int n = from; n <= to; n++) {
@@ -42,6 +42,11 @@ public class TreasureMap {
         var before = list.get(null);
         var m = (mbutils.Module) type.getConstructor().newInstance();
         list.set(null, List.of(m));
+        // Mine C has coal ore, for the row of mines under "Mine Coal Ore".
+        var known = mbutils.modules.MineIntegrity.class.getDeclaredField("blocks");
+        known.setAccessible(true);
+        var knownBefore = known.get(null);
+        known.set(null, new TreeMap<>(Map.of("C", new TreeSet<>(Set.of("coal_ore", "stone")), "D", new TreeSet<>(Set.of("stone")))));
         var mined = type.getDeclaredField("mined");
         mined.setAccessible(true);
         try {
@@ -57,6 +62,7 @@ public class TreasureMap {
             return r + "; restarted " + shown(mc, map("weathered", 1, 0.5, false));
         } finally {
             list.set(null, before);
+            known.set(null, knownBefore);
             mc.player.getInventory().setItem(20, ItemStack.EMPTY);
             mc.player.getInventory().setItem(21, ItemStack.EMPTY);
             Files.deleteIfExists(file);
