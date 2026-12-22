@@ -1,3 +1,6 @@
+# NO LONGER IN DEVELOPMENT
+Modules are all working as of 12/22/26 but they might not in the future and will probably not be fixed.
+
 # MineBounds Utils
 
 A client-side mod that takes the busywork out of the MineBounds server: menus, inventories and information. Unofficial, not made or approved by MineBounds.
