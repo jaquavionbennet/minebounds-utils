@@ -29,10 +29,11 @@ A client-side mod that takes the busywork out of the MineBounds server: menus, i
 | Chat colors | | Guild messages in green and private messages in pink, with a bar in front. This mod's own messages are always gold. |
 | Discord status | | Shows MineBounds on your Discord profile while you play, with your prestige, gems and guild (open `/guild` once so it knows yours). On from the start; switch it off in the mod's menu (right Shift). |
 | Queue alert | | A button on the server's queue screen: a Windows notification when you're in, or if you lose your place. On other systems the game only asks for attention. |
+| Toggle mining | | Left-click once with a pickaxe to keep mining as if you held the button, and left-click again to stop. The game still does the mining, with its own reach and breaking time; you still aim and move. It lets go when you switch items, open a screen, tab out, or don't touch the keyboard or mouse for a minute. Off until you turn it on. Not on the server's list of allowed mods, so ask staff before you use it. |
 | Auto-rejoin | | A button in the server list that retries the selected server every 10 seconds. |
 
 Right Shift opens the list of modules, where you can turn each one on or off and change its key.
-Auto-upgrade is off until you turn it on there.
+Auto-upgrade and Toggle mining are off until you turn them on there.
 
 ## Install
 

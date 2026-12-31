@@ -546,6 +546,15 @@ def gold():
     print("ok: this mod's messages are gold, also after the resource packs are loaded again")
 
 
+def toggle():
+    probe("tools/selftest/ToggleMine.java")
+    until_done = time.time() + 20
+    while (r := probe("tools/selftest/ToggleMineResult.java")) == "running" and time.time() < until_done:
+        time.sleep(0.5)
+    assert r == "held true; mined true; next true; stopped false; left false; stick false; again true; screen false; after screen false; held true; idle false; off false", r
+    print("ok: toggle mining holds attack after one click with a pickaxe, and lets go on the next click, another item, a screen or idling")
+
+
 def hooks():
     """What the mod hears from the game, and what Fabric has no event for."""
     r = probe("tools/selftest/Hooks.java")
@@ -565,7 +574,7 @@ def hooks():
     print("ok: every hook into the game reports once, and canceling works")
 
 
-HALVES = [[hooks, modules, hidden_players, enchants, leaderboard, guild, chat, failures, queue],
+HALVES = [[hooks, modules, hidden_players, enchants, leaderboard, guild, chat, failures, queue, toggle],
           [map_finder, backpack, mines, npcs, collectibles, singles, looks, stats, discord, patch, gold]]
 wanted = sys.argv[1:] or ["1", "2"]
 for half, tests in enumerate(HALVES, 1):
