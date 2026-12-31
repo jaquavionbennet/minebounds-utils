@@ -37,7 +37,7 @@ Auto-upgrade and Toggle mining are off until you turn them on there.
 
 ## Install
 
-This mod is for Fabric since 1.0.0. The last version for NeoForge is [0.8.0](https://github.com/jaquavionbennet/minebounds-utils/releases/tag/v0.8.0).
+This mod is for Fabric since 1.0.0. The last version for NeoForge is [0.8.1](https://github.com/jaquavionbennet/minebounds-utils/releases/tag/v0.8.1).
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 or newer for Minecraft 26.4.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4 in your `mods` folder.
@@ -88,11 +88,11 @@ Apart from that, the mod sends nothing except ordinary clicks and commands to th
 You need JDK 25. `./gradlew build` puts two jars in `build/libs`:
 
 - `mbutils-fabric-<version>.jar` is the mod.
-- `mbutils-fabric-<version>-dev.jar` also has the development link, which lets `tools/live.py` reload the mod and run code in a running game. It only listens on your own computer, needs a random token, and stays off until `"liveLink": true` is in `config/mbutils.json`. Don't hand this jar to players.
+- `mbutils-fabric-<version>-dev.jar` also has the live link, for changing the mod while the game runs. **[How to use it](docs/live-link.md).** Don't hand this jar to players.
 
 `server/` is the shared statistics server, a Cloudflare Worker with a D1 database, made to fit the free plan. `npm install`, then `npm test` there; `npx wrangler dev --local --port 8799` runs it on your computer, which is where the test game looks for it.
 
-A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. Use `MbUtils.listen` for events, not Fabric's own, or a patch can't replace the module. The events are in `mbutils.event`, and what Fabric has none for comes from `mbutils.mixin`. `MbUtils` and those two packages are all a patch can't replace: when their public parts change, or a release needs new assets, raise `HOST` there. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now). Its first lines say how to run both halves at once, or one test. `./gradlew prodClient` starts the packaged jar the way players have it.
+A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. Listen for events with `MbUtils.listen`; they're in `mbutils.event`, and what Fabric has none for comes from `mbutils.mixin`. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now). `./gradlew prodClient` starts the packaged jar the way players have it.
 
 ## License
 
