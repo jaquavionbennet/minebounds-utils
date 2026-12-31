@@ -36,14 +36,6 @@ Auto-upgrade is off until you turn it on there.
 1. Install [NeoForge](https://neoforged.net) 26.4.0.34-beta or newer for Minecraft 26.4.
 2. Download `mbutils-….jar` from this repository's releases page and put it in your `mods` folder.
 
-### Updating without a restart
-
-Download the newer `mbutils-….jar` from the releases page, press right Shift in the game, click "Patch" in the top right and choose the file (or drop it on that screen). The new version runs right away, until you close the game. The menu then shows both versions: the patched one that's running, and the installed one in your `mods` folder. To keep the new version, also replace the jar in `mods`.
-
-Only newer releases from this page for your Minecraft version are accepted: the mod asks GitHub for the file's fingerprint and refuses anything that differs. Damaged files are refused before any of it runs, and if a new version doesn't start, the old one carries on. Some releases still need a restart; the mod says so.
-
-Versions before 0.6.0 don't have this button, so update those in the `mods` folder.
-
 ## The line it doesn't cross
 
 Every module does something you could do by hand, only faster. Nothing here mines, moves, aims, fights or plays while you're away, and nothing tries to get around the anti-cheat. Contributions that do won't be merged.
@@ -75,8 +67,6 @@ It never sends your chat, position or anything else. Turning sharing off deletes
 Your pickaxe's look is only sent if you turn on "Others can see it" (O). The mod then sends the look's name and your signed Minecraft profile, as above, and the server keeps your account's id and the look, not linked to your build stats. Everyone with the mod can download that list. Turning it off deletes yours, and so do 3 weeks without playing. While "Pickaxe looks" is on, the mod downloads the list every 5 minutes, without saying who you are or who you see.
 
 "Discord status" hands your prestige, gems and guild's name to the Discord app on your computer, which shows them to whoever can see your activity. Nothing is sent if Discord isn't running or the feature is off.
-
-When you choose a file with "Patch", the mod asks GitHub whether it's a real release. That request only has the version in it.
 
 Apart from that, the mod sends nothing except ordinary clicks and commands to the server you're playing on. Its files stay in your game folder (`config/mbutils*`).
 

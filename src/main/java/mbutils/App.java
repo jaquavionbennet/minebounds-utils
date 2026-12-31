@@ -11,9 +11,6 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /** Where everything that can be replaced starts. */
 public final class App {
-    /** The compiler copies the number, so this is what {@link MbUtils} was like when this code was built. */
-    public static final int NEEDS = MbUtils.HOST;
-
     /** The development link. Its class is left out of the released jar, so there it can never be on. */
     private static boolean link;
     private static int announcedMenu = -1;
