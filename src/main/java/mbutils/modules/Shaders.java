@@ -11,7 +11,7 @@ import java.lang.reflect.Field;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
 
-/** Compiles shaders from here instead of from the mod's assets, so that they also work in a version patched in while playing. */
+/** Compiles shaders from here instead of from the mod's assets, so that they also work in code swapped in while playing. */
 final class Shaders {
     private static final Field CACHE = field(RenderSystem.class, "currentPipelineCache"), SOURCE = field(PipelineCache.class, "shaderSource");
 

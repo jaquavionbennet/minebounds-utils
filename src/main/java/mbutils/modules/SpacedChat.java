@@ -20,7 +20,7 @@ import org.joml.Matrix3x2f;
 
 /**
  * The game's chat with a bit of room above every line that is marked as Apart. It takes the place of the game's own, with its
- * messages, so that this also works in a version patched in while playing. The game still works out where everything goes; what
+ * messages, so that this also works in code swapped in while playing. The game still works out where everything goes; what
  * is above such a line is then drawn, and clicked, a bit higher.
  */
 final class SpacedChat extends ChatComponent {
