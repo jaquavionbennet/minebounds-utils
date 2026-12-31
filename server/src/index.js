@@ -46,8 +46,10 @@ export default {
         await env.DB.prepare("INSERT INTO names VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, updated = excluded.updated").bind(body.id, who.name, Date.now()).run();
         return reply("{}");
       }
-      await env.DB.prepare("DELETE FROM names WHERE player = ?").bind(body.id).run();
-      if (path === "/v1/report") await env.DB.prepare("DELETE FROM runs WHERE player = ?").bind(body.id).run();
+      let { meta: { changes } } = await env.DB.prepare("DELETE FROM names WHERE player = ?").bind(body.id).run();
+      if (path === "/v1/report") changes += (await env.DB.prepare("DELETE FROM runs WHERE player = ?").bind(body.id).run()).meta.changes;
+      // What was taken back shouldn't wait for its turn: the next hour's summary leaves it out.
+      if (changes) await env.DB.prepare("UPDATE summary SET at = 0 WHERE id = 1").run();
       return reply("{}");
     }
 
@@ -63,12 +65,12 @@ export default {
   },
 
   async scheduled(event, env) {
-    const now = event.scheduledTime, minute = new Date(now).getUTCMinutes();
-    // ponytail: every summary reads all rows a few times, and the free plan allows 5 million reads a day. Past this many rows
-    // it runs once an hour; keep totals per build instead if that gets too slow.
-    const rows = (await env.DB.prepare("SELECT rows FROM summary WHERE id = 1").first("rows")) ?? 0;
-    if (rows > 5_000 && minute >= 10) return;
-    if (minute < 10 && new Date(now).getUTCHours() === 0) {
+    const now = event.scheduledTime, daily = new Date(now).getUTCHours() === 0;
+    // ponytail: a summary reads about 100 rows for each stored one, and the free plan allows 5 million a day. So the more is stored, the longer
+    // it waits, which keeps summaries to about 2 million a day: hourly up to 800 rows, daily from 20,000. Keep totals per build if that gets too stale.
+    const last = await env.DB.prepare("SELECT at, rows FROM summary WHERE id = 1").first();
+    if (!daily && last && now - last.at < last.rows * 4_320) return;
+    if (daily) {
       await env.DB.prepare("DELETE FROM runs WHERE updated < ?").bind(now - KEEP).run();
       await env.DB.prepare("DELETE FROM names WHERE updated < ? AND player NOT IN (SELECT player FROM runs)").bind(now - KEEP).run();
       await env.DB.prepare("DELETE FROM looks WHERE updated < ?").bind(now - KEEP).run();

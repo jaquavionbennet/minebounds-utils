@@ -54,7 +54,7 @@ public final class BuildStats extends Module {
     private static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("mbutils-stats.json");
     /** Mining means the last block was broken at most this long ago. */
     private static final int ACTIVE_TICKS = 100;
-    private static final int REPORT_SECS = 300, MIN_SECS = 60;
+    private static final int REPORT_SECS = 600, MIN_SECS = 60;
     /** Icons between the HUD's texts. */
     private static final String ICONS = "[\\uE000-\\uF8FF\\x{F0000}-\\x{10FFFF}]+";
     private static final Pattern GAIN = Pattern.compile("^(?:([^|+]+?) \\|.*?)?\\+([\\d,.]+)([KMB]?) (XP|Shard|Gem)s?( Stored)?.*"),

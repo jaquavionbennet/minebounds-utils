@@ -67,7 +67,7 @@ public class FakeMining {
                     case 64 -> show(mc, "32.3K", "4%", "ʀᴇꜰɪɴᴇ | Granite x12 | +24_Gems | +41.40%", "+316_Shards", "+10_XP");
                     case 68 -> show(mc, "32.3K", "4.2%", "ʀᴇꜰɪɴᴇ | Granite x12 | +24_Gems | +41.40%", "+316_Shards", "+10_XP"); // One goes as the same comes in.
                     case 80 -> { show(mc, "38.6K"); m.onChat("\uE001 Sold 580 items for ꑛ6,310. (Hover for details)"); }
-                    case 90 -> { Object run = get(m, "run"); Field secs = run.getClass().getDeclaredField("secs"); secs.setAccessible(true); System.setProperty("mbutils.mined", "" + secs.getDouble(run)); secs.setDouble(run, 300); }
+                    case 90 -> { Object run = get(m, "run"); Field secs = run.getClass().getDeclaredField("secs"); secs.setAccessible(true); System.setProperty("mbutils.mined", "" + secs.getDouble(run)); secs.setDouble(run, 600); }
                 }
             } catch (Exception x) { x.printStackTrace(); }
         });
