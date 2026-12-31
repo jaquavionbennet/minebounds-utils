@@ -79,11 +79,11 @@ Apart from that, the mod sends nothing except ordinary clicks and commands to th
 You need JDK 25. `./gradlew build` puts two jars in `build/libs`:
 
 - `mbutils-<version>.jar` is the mod.
-- `mbutils-<version>-dev.jar` also has the development link, which lets `tools/live.py` reload the mod and run code in a running game. It only listens on your own computer, needs a random token, and stays off until `"liveLink": true` is in `config/mbutils.json`. Don't hand this jar to players.
+- `mbutils-<version>-dev.jar` also has the live link, for changing the mod while the game runs. **[How to use it](docs/live-link.md).** Don't hand this jar to players.
 
 `server/` is the shared statistics server, a Cloudflare Worker with a D1 database, made to fit the free plan. `npm install`, then `npm test` there; `npx wrangler dev --local --port 8799` runs it on your computer, which is where the test game looks for it.
 
-A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. Use `MbUtils.listen` for events, not the event bus itself, or a patch can't replace the module. `MbUtils` is the only class a patch can't replace: when its public parts change, or a release needs new assets, raise `HOST` there. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now).
+A module is one class in `src/main/java/mbutils/modules`, listed in `All.java`. Listen for events with `MbUtils.listen`. `./gradlew runClient` starts a test game; `python tools/selftest.py` then checks everything in it (Windows only for now).
 
 ## License
 
