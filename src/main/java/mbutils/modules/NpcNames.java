@@ -24,6 +24,8 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 
 /**
  * The names of every NPC in the spawn area in a circle around the player, each in its NPC's direction.
