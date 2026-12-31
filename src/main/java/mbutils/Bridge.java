@@ -154,16 +154,53 @@ final class Bridge {
                 classes.put(name.substring(0, name.length() - 6).replace(File.separatorChar, '.'), Files.readAllBytes(p));
             }
         }
-        MbUtils.Code code = new MbUtils.Code(classes);
-        code.check();
-        MbUtils.replace(code, MbUtils.installed());
-        return String.valueOf(code.loadClass("mbutils.Modules").getMethod("names").invoke(null));
+        ClassLoader next = new Code(classes);
+        // If the new code doesn't start, the old carries on as if nothing happened.
+        Runnable putBack = MbUtils.unlistenAll();
+        try {
+            Class.forName("mbutils.App", true, next).getMethod("start").invoke(null);
+        } catch (Exception | LinkageError e) {
+            putBack.run();
+            throw e;
+        }
+        MbUtils.KEEP.put("code", next);
+        return String.valueOf(next.loadClass("mbutils.Modules").getMethod("names").invoke(null));
+    }
+
+    /** The classes of a replacement, by name. Never falls back to the installed copy of a class: mixing two versions would break in odd ways. */
+    private static final class Code extends ClassLoader {
+        private final Map<String, byte[]> classes;
+
+        private Code(Map<String, byte[]> classes) {
+            super(MbUtils.class.getClassLoader());
+            this.classes = classes;
+        }
+
+        private static boolean stays(String name) {
+            return name.equals("mbutils.MbUtils") || name.startsWith("mbutils.MbUtils$") || name.startsWith("mbutils.event.") || name.startsWith("mbutils.mixin.");
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!name.startsWith("mbutils.") || stays(name)) return super.loadClass(name, resolve);
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> c = findLoadedClass(name);
+                if (c == null) {
+                    byte[] b = classes.get(name);
+                    if (b == null) throw new ClassNotFoundException(name);
+                    c = defineClass(name, b, 0, b.length);
+                }
+                if (resolve) resolveClass(c);
+                return c;
+            }
+        }
     }
 
     /** Body: classes folder, newline, class name with a static run(Minecraft) method. */
     private static String exec(String body) throws Exception {
         String[] parts = body.split("\n");
-        try (var probe = new URLClassLoader(new URL[] {new File(parts[0]).toURI().toURL()}, MbUtils.code())) {
+        try (var probe = new URLClassLoader(new URL[] {new File(parts[0]).toURI().toURL()},
+                (ClassLoader) MbUtils.KEEP.getOrDefault("code", MbUtils.class.getClassLoader()))) {
             return String.valueOf(probe.loadClass(parts[1]).getMethod("run", Minecraft.class).invoke(null, Minecraft.getInstance()));
         }
     }
