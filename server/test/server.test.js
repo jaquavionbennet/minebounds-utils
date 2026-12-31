@@ -12,17 +12,18 @@ function environment(limit = Infinity) {
   const numbered = (sql, args) => (/\?\d/.test(sql) ? [Object.fromEntries(args.map((a, i) => ["?" + (i + 1), a]).filter(([k]) => sql.includes(k)))] : args);
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
-    first: async (column) => db.prepare(sql).get(...numbered(sql, args))?.[column] ?? null,
+    first: async (column) => { const row = db.prepare(sql).get(...numbered(sql, args)); return (column ? row?.[column] : row) ?? null; },
     all: async () => ({ results: db.prepare(sql).all(...numbered(sql, args)) }),
-    run: async () => db.prepare(sql).run(...numbered(sql, args)),
+    run: async () => ({ meta: db.prepare(sql).run(...numbered(sql, args)) }),
   });
   return { DB: { prepare }, LIMIT: { limit: async () => ({ success: limit-- > 0 }) }, db };
 }
 const send = (env, body, method = "POST") => worker.fetch(new Request("https://x/v1/report", { method, body: typeof body === "string" ? body : JSON.stringify(body) }), env);
 const id = (n) => n.toString(16).padStart(32, "0");
 const report = (n, enchants, more = {}) => ({ v: 1, id: id(n), pick: "Scrap Pickaxe", enchants, mine: "G", prestige: 1, secs: 300, blocks: 400, xp: 1000, shards: 500, gems: 2000, src: { "xp:Blocks": 900, "xp:Scholar": 100, "gems:Selling": 2000 }, ...more });
+let clock = Date.now();
 const summary = async (env) => {
-  await worker.scheduled({ scheduledTime: Date.now() }, env);
+  await worker.scheduled({ scheduledTime: (clock += 3_600_000) }, env); // The next hour's run.
   return (await worker.fetch(new Request("https://x/v1/stats"), env)).json();
 };
 
@@ -118,6 +119,26 @@ test("names are only shown once proven, and can be taken back", async () => {
   assert.deepEqual(Object.keys(await looks()), ["b".repeat(32)]);
   await worker.scheduled({ scheduledTime: new Date("2100-01-01T00:00:00Z").getTime() }, env);
   assert.deepEqual(await looks(), {});
+});
+
+test("the more is stored, the less often it's summed up, but what's deleted goes at the next hour", async () => {
+  const env = environment(), noon = Date.UTC(2030, 0, 1, 12), hour = 3_600_000;
+  const run = async (at) => {
+    await worker.scheduled({ scheduledTime: at }, env);
+    return env.db.prepare("SELECT at FROM summary WHERE id = 1").get().at;
+  };
+  await send(env, report(1, { Arc: 5 }));
+  env.db.prepare("UPDATE runs SET updated = ?").run(noon);
+  assert.equal(await run(noon), noon);
+  assert.equal(await run(noon + hour), noon + hour); // Little is stored: every hour.
+  env.db.prepare("UPDATE summary SET rows = 10000").run(); // As if it were a lot: every 12 hours.
+  assert.equal(await run(noon + 2 * hour), noon + hour);
+  await send(env, { id: id(2) }, "DELETE"); // Nothing of theirs was stored, so nothing changes.
+  assert.equal(await run(noon + 3 * hour), noon + hour);
+  await send(env, { id: id(1) }, "DELETE");
+  assert.equal(await run(noon + 4 * hour), noon + 4 * hour);
+  env.db.prepare("UPDATE summary SET rows = 1000000").run();
+  assert.equal(await run(noon + 12 * hour), noon + 12 * hour); // At midnight, whatever is stored.
 });
 
 test("what the mod sends is accepted", async () => {

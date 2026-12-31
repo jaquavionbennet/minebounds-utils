@@ -52,7 +52,7 @@ public final class BuildStats extends Module {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-stats.json");
     /** Mining means the last block was broken at most this long ago. */
     private static final int ACTIVE_TICKS = 100;
-    private static final int REPORT_SECS = 300, MIN_SECS = 60;
+    private static final int REPORT_SECS = 600, MIN_SECS = 60;
     private static final Pattern GAIN = Pattern.compile("^(?:([^|+]+?) \\|.*?)?\\+([\\d,.]+)([KMB]?) (XP|Shard|Gem)s?( Stored)?.*"),
             SOLD = Pattern.compile("^[^A-Za-z]*Sold [\\d,]+ items? for [^\\d]*([\\d,]+)"), ENCHANT = Pattern.compile("^([A-Z][A-Za-z' ]+) (\\d+|[IVXLC]+)$"), TIMES = Pattern.compile("([\\d.]+)x"),
             PERCENT = Pattern.compile("[\\d.]+%");

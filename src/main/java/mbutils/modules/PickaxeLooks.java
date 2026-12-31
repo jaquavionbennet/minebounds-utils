@@ -37,7 +37,7 @@ import org.joml.Matrix4f;
 public final class PickaxeLooks extends Module {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("mbutils-pickaxe.json");
     private static final String KEEP = "item models";
-    private static final long REFRESH_MS = 300_000;
+    private static final long REFRESH_MS = 900_000;
     private static final Field MODELS = Shaders.field(ModelManager.class, "bakedItemStackModels"), LAYERS = Shaders.field(ItemStackRenderState.class, "layers"),
             COUNT = Shaders.field(ItemStackRenderState.class, "activeLayerCount"), QUADS = layer("quads"), TRANSFORM = layer("itemTransform"), LOCAL = layer("localTransform");
 
@@ -79,7 +79,7 @@ public final class PickaxeLooks extends Module {
     public void onTick() {
         for (Player p : mc.level.players()) hook(p.getMainHandItem());
         for (ItemStack i : mc.player.getInventory()) hook(i);
-        // ponytail: everyone gets the whole list every few minutes. Ask by guild or region once thousands of players share.
+        // ponytail: everyone gets the whole list four times an hour. Ask by guild or region once thousands of players share.
         if (BuildStats.SERVER.isEmpty() || System.currentTimeMillis() - asked < REFRESH_MS) return;
         asked = System.currentTimeMillis();
         if (settings.unsent || settings.share && !sent) send();
@@ -135,7 +135,7 @@ public final class PickaxeLooks extends Module {
                 return;
             }
             MbUtils.LOG.warn("Pickaxe looks: could not share: {}", error.toString());
-            if (!p.told) Modules.say("Our server can't be reached for your pickaxe's look right now. It's tried again every 5 minutes.");
+            if (!p.told) Modules.say("Our server can't be reached for your pickaxe's look right now. It's tried again every 15 minutes.");
             p.told = true;
         }, mc);
     }

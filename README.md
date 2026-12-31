@@ -54,7 +54,7 @@ The server decides what it allows. Read its rules, and use this at your own risk
 
 ## Build stats and fairness
 
-- Only time spent mining counts: a pause of more than 5 seconds doesn't.
+- The leaderboard is worked out once an hour, and less often when there's a lot to add up.\n- Only time spent mining counts: a pause of more than 5 seconds doesn't.
 - Percentages compare a build with others at the same mine and the same enchant level, so a low-level player isn't compared with a maxed one.
 - The leaderboard has each player's best result, after 5 minutes of mining at one mine with one build. "My level" ranks only players with enchants about as high as yours.
 - The effect of an enchant is shown once 2 players have it, and the middle player's result counts, not the average.
@@ -64,7 +64,7 @@ The server decides what it allows. Read its rules, and use this at your own risk
 
 ## Privacy
 
-Sharing your build stats is **off until you turn it on** (K, then "Share mine"). If you do, the mod sends this every 5 minutes of mining, under a random number:
+Sharing your build stats is **off until you turn it on** (K, then "Share mine"). If you do, the mod sends this every 10 minutes of mining, under a random number:
 
 - your pickaxe's name, its enchants and their levels, your boosters, your prestige and the mine's letter;
 - how long you mined, how many blocks you broke, and the XP, shards and gems you got, by source.
@@ -73,7 +73,7 @@ Your best results are then on the leaderboard for everyone to see, as "Miner" an
 
 It never sends your chat, position or anything else. Turning sharing off deletes what you sent, your name too, and anything not updated for 3 weeks is deleted too. The server uses your IP address to limit how often it can be used, and doesn't store it. Opening the Build stats screen downloads the shared results, also if you don't share yours.
 
-Your pickaxe's look is only sent if you turn on "Others can see it" (O). The mod then sends the look's name and your signed Minecraft profile, as above, and the server keeps your account's id and the look, not linked to your build stats. Everyone with the mod can download that list. Turning it off deletes yours, and so do 3 weeks without playing. While "Pickaxe looks" is on, the mod downloads the list every 5 minutes, without saying who you are or who you see.
+Your pickaxe's look is only sent if you turn on "Others can see it" (O). The mod then sends the look's name and your signed Minecraft profile, as above, and the server keeps your account's id and the look, not linked to your build stats. Everyone with the mod can download that list. Turning it off deletes yours, and so do 3 weeks without playing. While "Pickaxe looks" is on, the mod downloads the list every 15 minutes, without saying who you are or who you see.
 
 "Discord status" hands your prestige, gems and guild's name to the Discord app on your computer, which shows them to whoever can see your activity. Nothing is sent if Discord isn't running or the feature is off.
 
