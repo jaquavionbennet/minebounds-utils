@@ -64,7 +64,10 @@ public final class Modules {
 
     private static void install(List<Module> next) {
         for (Module m : next) {
-            if (!(saved.get("modules") instanceof JsonObject all) || !(all.get(m.name) instanceof JsonObject s)) continue;
+            if (!(saved.get("modules") instanceof JsonObject all)) continue;
+            // NPC names was called NPC trails until 1.0.1.
+            String was = m.name.equals("NPC names") && !all.has(m.name) ? "NPC trails" : m.name;
+            if (!(all.get(was) instanceof JsonObject s)) continue;
             m.enabled = s.get("enabled").getAsBoolean();
             m.key = InputConstants.getKey(s.get("key").getAsString());
         }
