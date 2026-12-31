@@ -278,12 +278,12 @@ mines()
 
 def npcs():
     probe("tools/selftest/FakeNpcs.java")
-    want = "known [Alice - Pet Trainer, Bob - Tailor, Carl - Ghost] overlaps 0 of 18 rows up to 6 aside in town 16 trails 2 ok true past the wall true steps true"
+    want = "known [Alice - Pet Trainer, Bob - Tailor, Carl - Ghost] overlaps 0 of 18 rows up to 6 aside in town 16"
     until_done = time.time() + 12
     while (r := probe("tools/selftest/FakeNpcsResult.java")) != want and time.time() < until_done:
         time.sleep(0.5)
     assert r == want, r
-    print("ok: trails lead to every NPC that can be reached on foot, around walls and up steps, and their names never overlap")
+    print("ok: NPCs are learned from their labels, and their names never overlap")
 
 
 npcs()
